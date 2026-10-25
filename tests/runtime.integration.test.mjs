@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import postgres from "postgres";
+import { zipSync, strToU8 } from "fflate";
 
 const address = new URL(process.env.API_TEST_DATABASE_URL ?? "http://missing-test-database");
 assert.equal(address.hostname, "127.0.0.1");
@@ -106,6 +107,29 @@ END $$;`;
     const saved = await fetch(`${origin}/api/scans?id=${result.scanId}`, { headers: { cookie } });
     assert.equal(saved.status, 200);
     assert.equal((await saved.json()).findings.length, result.findings.length);
+    const upload = async (bytes, name) => {
+      const form = new FormData();
+      form.set("archive", new Blob([bytes], { type: "application/zip" }), name);
+      form.set("release", "TEST-12");
+      return fetch(`${origin}/api/scans/archive`, { method: "POST", headers: { cookie }, body: form });
+    };
+    // Exercise real multipart HTTP above the former 10 MiB ZIP / 11 MiB framework limits.
+    const largeZip = zipSync({ "src/ok.php": strToU8("<?php echo 'ok';"), "assets/ignored.bin": new Uint8Array(12 * 1024 * 1024) }, { level: 0 });
+    const uploaded = await upload(largeZip, "large-project.zip");
+    assert.equal(uploaded.status, 201, await uploaded.clone().text());
+    const archiveResult = await uploaded.json();
+    assert.equal(archiveResult.filesScanned, 1);
+    assert.equal((await fetch(`${origin}/api/scans?id=${archiveResult.scanId}`, { headers: { cookie } })).status, 200);
+    const oversized = await upload(new Uint8Array(25 * 1024 * 1024 + 1), "oversized.zip");
+    assert.equal(oversized.status, 413);
+    assert.match((await oversized.json()).error, /25/);
+    if (process.env.SAST_ARCHIVE_TEST_FILE) {
+      const supplied = await upload(await readFile(process.env.SAST_ARCHIVE_TEST_FILE), "supplied-project.zip");
+      assert.equal(supplied.status, 201, await supplied.clone().text());
+      const checked = await supplied.json();
+      assert.ok(checked.filesScanned > 0);
+      console.log(`Supplied archive verified over HTTP: ${checked.filesScanned} files, ${checked.skippedFiles} skipped, status 201.`);
+    }
     console.log(`Minimal runtime verified: version ${status.version}, 380000 rules, database connected.`);
   } finally {
     if (server && server.exitCode === null) {

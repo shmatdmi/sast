@@ -9,6 +9,7 @@ work
 tmp
 *.log
 *.tar.gz
+*.zip
 .env*
 
 runtime-image

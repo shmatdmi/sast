@@ -54,8 +54,8 @@ for (const [path, methods] of [
   }
 }
 
-test("ZIP uploads up to 10 MiB reach API authentication", async () => {
-  for (const size of [3250586, 10 * 1024 * 1024]) {
+test("ZIP uploads up to 25 MiB reach API authentication", async () => {
+  for (const size of [3250586, 12 * 1024 * 1024, 25 * 1024 * 1024]) {
     const form = new FormData();
     form.set("archive", new Blob([new Uint8Array(size)]), "project.zip");
     form.set("release", "TEST-1");
@@ -69,10 +69,10 @@ test("ZIP uploads up to 10 MiB reach API authentication", async () => {
 
 test("multipart uploads declared above the framework limit are rejected", async () => {
   const form = new FormData();
-  form.set("archive", new Blob([new Uint8Array(11 * 1024 * 1024)]), "project.zip");
+  form.set("archive", new Blob([new Uint8Array(26 * 1024 * 1024)]), "project.zip");
   const response = await render(new Request("https://codesentry.example/api/scans/archive", {
     method: "POST", body: form,
-    headers: { "content-length": String(11 * 1024 * 1024 + 1024) },
+    headers: { "content-length": String(26 * 1024 * 1024 + 1024) },
   }));
   assert.equal(response.status, 413);
 });

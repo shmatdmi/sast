@@ -31,7 +31,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "Добавьте ZIP-файл в поле archive" }, { status: 400 });
     }
     if (archive.size > MAX_ARCHIVE_BYTES) {
-      return Response.json({ error: "ZIP-архив больше 10 МБ" }, { status: 413 });
+      return Response.json({ error: "ZIP-архив больше 25 МБ" }, { status: 413 });
     }
     if (!archive.name.toLowerCase().endsWith(".zip")) {
       return Response.json({ error: "Поле archive должно содержать ZIP-файл" }, { status: 400 });

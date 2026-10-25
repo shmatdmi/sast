@@ -12,7 +12,7 @@ const testFilePattern = /(?:^|\.)(?:test|spec)\.[cm]?[jt]sx?$/i;
 const internalScannerPattern = /(?:^|\/)app\/lib\/(?:sast-engine|sast-languages|sast-rules(?:-expansion|-additional|-advanced|-http|-framework|-composed|-expressions|-coverage|-wave23|-transforms|-transform-expressions)?|demo-code)\.[cm]?[jt]sx?$/i;
 
 export const MAX_SOURCE_FILE_BYTES = 1024 * 1024;
-export const MAX_ARCHIVE_BYTES = 10 * 1024 * 1024;
+export const MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
 export const MAX_ARCHIVE_UNPACKED_BYTES = 20 * 1024 * 1024;
 export const MAX_ARCHIVE_FILES = 500;
 export type SourceFile = { name: string; code: string; size: number };
@@ -44,7 +44,7 @@ function looksBinary(data: Uint8Array) {
 }
 
 export function extractZip(data: Uint8Array): ArchiveContents {
-  if (data.byteLength > MAX_ARCHIVE_BYTES) throw new Error("ZIP-архив больше 10 МБ.");
+  if (data.byteLength > MAX_ARCHIVE_BYTES) throw new Error("ZIP-архив больше 25 МБ.");
   let selectedFiles = 0;
   let unpackedBytes = 0;
   let skippedFiles = 0;
