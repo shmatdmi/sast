@@ -1,13 +1,27 @@
 const literal = (value) => "'" + value.replaceAll("'", "''") + "'";
 
 /** Compact append-only migration: reuse the persisted parent instead of embedding it. */
-export function createRuleExtensionSql(base, snapshot) {
+export function createRuleExtensionSql(base, snapshot, { batchSize } = {}) {
   const parent = snapshot.entries.slice(0, base.entries.length);
   if (parent.length !== base.entries.length || parent.some((entry, index) => JSON.stringify(entry) !== JSON.stringify(base.entries[index]))
       || snapshot.entries.length <= base.entries.length) {
     throw new Error("Rule extensions must preserve all parent definitions and their order");
   }
   const added = snapshot.entries.slice(base.entries.length);
+  const size = batchSize ?? added.length;
+  if (!Number.isSafeInteger(size) || size < 1) throw new Error("Rule import batch size must be a positive integer");
+  const imports = [];
+  for (let offset = 0; offset < added.length; offset += size) {
+    const statement = offset === 0
+      ? "CREATE TEMP TABLE sast_rule_extension ON COMMIT DROP AS"
+      : "INSERT INTO sast_rule_extension";
+    imports.push(`${statement}
+SELECT entry->>'ruleId' AS rule_id, entry->>'contentHash' AS content_hash,
+       entry->'definition' AS definition,
+       (${base.entries.length + offset} + ordinality - 1)::integer AS position
+FROM jsonb_array_elements(${literal(JSON.stringify(added.slice(offset, offset + size)))}::jsonb)
+WITH ORDINALITY AS data(entry, ordinality);`);
+  }
   const baseHash = literal(base.contentHash);
   const nextHash = literal(snapshot.contentHash);
   return `-- Built-in catalog: ${snapshot.name}; ${snapshot.entries.length} static rules.
@@ -27,12 +41,7 @@ BEGIN
 END
 $verify_parent$;
 
-CREATE TEMP TABLE sast_rule_extension ON COMMIT DROP AS
-SELECT entry->>'ruleId' AS rule_id, entry->>'contentHash' AS content_hash,
-       entry->'definition' AS definition,
-       (${base.entries.length} + ordinality - 1)::integer AS position
-FROM jsonb_array_elements(${literal(JSON.stringify(added))}::jsonb)
-WITH ORDINALITY AS data(entry, ordinality);
+${imports.join("\n\n")}
 
 INSERT INTO sast_rules.rules (id, title, languages, category, cwe, owasp)
 SELECT rule_id, definition->>'title', definition->'languages',

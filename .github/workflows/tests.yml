@@ -7,7 +7,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,6 +18,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:all
+      - name: Compact Node runtime
+        run: npm run test:runtime
+      - run: npm run test:wave23-db
+      - run: npm run test:transforms-db
+      - run: npm run test:transform-expressions-db
       - name: Source module coverage
         run: npm run test:coverage > coverage.txt
       - uses: actions/upload-artifact@v4

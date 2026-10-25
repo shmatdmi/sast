@@ -14,7 +14,7 @@ test("compact coverage migration reuses 150000 parent rules, is repeatable and r
   assert.ok(["localhost", "127.0.0.1"].includes(url.hostname));
   assert.equal(url.pathname, "/codesentry_rules_test");
   const client = postgres(url.toString(), { max: 1, onnotice: () => {} });
-  const source = getStaticRules();
+  const source = getStaticRules().slice(0, 150036);
   const snapshot = createRuleSnapshot(source);
   const base = createRuleSnapshot(source.slice(0, 150000));
   const migration = readFileSync("drizzle/0011_coverage_20_languages.sql", "utf8");

@@ -6,6 +6,37 @@ import { createCoverageRules } from "../app/lib/sast-rules-coverage.ts";
 import { createHttpCatalogMarkdown } from "./lib/http-rule-catalog.mjs";
 import { createFrameworkCatalogMarkdown } from "./lib/framework-rule-catalog.mjs";
 import { ruleCount } from "../app/lib/sast-engine.ts";
+import { transformExpressionRuleCount } from "../app/lib/sast-rules-transform-expressions.ts";
+
+writeFileSync(new URL("../docs/security-rules-transform-expressions.md", import.meta.url), `# Каталог из ${ruleCount} правил
+
+Новый пакет добавляет ${transformExpressionRuleCount} статических определений к прежним 240036. Это конкретные сочетания API, источника, строкового преобразования и конкатенации, а не новые классы уязвимостей. Общий охват сохраняется: 23 языка и формата.
+
+Исходник: app/lib/sast-rules-transform-expressions.ts. Стабильные ID: TX_PREFIX_XFORM_* и TX_SUFFIX_XFORM_*. Обнаруживаются строковый префикс или суффикс вокруг преобразованного недоверенного ввода в первом аргументе опасной операции. Используются + в JavaScript/TypeScript, Python, Ruby и Groovy, точка в PHP и Perl, paste0() в R.
+
+Примеры: axios.get('https://' + String(req.query['value'])), eval(request.args['value'].lower() + 'suffix'), system('cmd ' . ltrim($_GET['value'])), system(paste0('cmd ', trimws(input$value))). Конкатенация и изменение регистра или пробелов не заменяют проверку команды, адреса или пути.
+
+| Язык | Новых определений |
+| --- | ---: |
+| JavaScript/TypeScript | 60000 |
+| Python | 60000 |
+| PHP | 8000 |
+| Ruby | 8000 |
+| Groovy | 1600 |
+| Perl | 1600 |
+| R | 764 |
+| Всего | ${transformExpressionRuleCount} |
+
+Для точного общего количества 380000 пакет фиксирует первые ${transformExpressionRuleCount} из 140000 возможных форм в порядке родительского каталога, префикс перед суффиксом. Последние 36 R-вариантов не включены. Состав пакета и его порядок не зависят от времени, случайных чисел или настроек окружения. Все прежние 240036 определений, их ID, порядок, метаданные и SHA-256 сохранены.
+
+Уверенность medium, CWE, OWASP, серьёзность, рекомендации и ссылки наследуются от исходной пары API/источник. Это сигнатуры без AST, разрешения импортов, типов, aliases или межфайлового анализа. Покрывается ограниченная форма первого аргумента; дополнительные аргументы и реальная возможность эксплуатации требуют ручной проверки. Комментарии и примеры в строках могут совпасть. Литералы с экранированием и многострочные выражения не покрываются. Обёртка validate() исключает конкретное совпадение и сама по себе не доказывает безопасность.
+
+Миграция 0014_transform_expressions_catalog_380000 добавляет только новые определения порциями по 5000 в одной транзакции и переносит связи с родительским снимком. История БД сохраняется. Генерация: node --max-old-space-size=4096 scripts/generate-transform-expression-migration.mjs.
+
+Проверки: tests/transform-expression-rules.test.ts — все новые выражения и отрицательные примеры, уникальность, неизменность родителя, координаты CRLF, языки, JSON, ZIP и скорость; npm run test:transform-expressions-db — реальная изолированная PostgreSQL, полный хеш, все определения, повторный импорт и откат. Серверный анализ и сохранение проверяются в tests/api.integration.test.mjs. Интерфейс и API используют общий движок и фактический размер каталога.
+
+Обновление документации: npm run rules:catalog.
+`);
 
 const rules = createExpansionRules(["все поддерживаемые языки"]);
 const groups = Map.groupBy(rules, (rule) => rule.id.replace(/\d+$/, ""));
@@ -218,4 +249,65 @@ writeFileSync(new URL("../docs/security-rules-expressions.md", import.meta.url),
 Все определения проверяются опасными и отрицательными примерами в отдельных процессах по языкам, чтобы ограничить память компилятора RegExp. Интеграционные проверки: tests/expression-rules.test.ts. Общий тестовый набор ограничен двумя одновременными файлами. Сканер сохраняет индекс обязательного имени API.
 
 Обновление: npm run rules:catalog.
+`);
+
+writeFileSync(new URL("../docs/security-rules-transforms.md", import.meta.url), `# Ещё 70000 сигнатур строковых преобразований
+
+Текущий каталог: **${ruleCount} определений**, охват — 23 языка и формата.
+Модуль app/lib/sast-rules-transforms.ts добавляет ровно 70000 уникальных определений после исторических 170036; их порядок, метаданные и хеш сохранены.
+
+| Язык | Преобразования | Добавлено |
+| --- | --- | ---: |
+| JavaScript/TypeScript | trimStart(), trimEnd(), toString(), String() | 30000 |
+| Python | lstrip(), rstrip(), lower(), str() | 30000 |
+| PHP | ltrim(), rtrim() | 4000 |
+| Ruby | lstrip, rstrip, включая вызов со скобками | 4000 |
+| Groovy | String.valueOf(), (выражение).trim() | 800 |
+| Perl | lc(), uc() | 800 |
+| R | as.character(), trimws() | 400 |
+| Всего | | 70000 |
+
+Пример: axios.get(String(req.query['value'])) или system(trimws(input$value)). Преобразование строки само по себе не ограничивает адрес, команду или путь. Наследуются CWE, серьёзность, рекомендация и ссылки исходной пары API/источник. Каждая комбинация API, источника и преобразования имеет отдельный стабильный ID XFORM_; это варианты обнаружения существующих рисков, а не новые классы уязвимостей.
+
+## Ограничения
+
+Проверяются выражения в первом аргументе. Это сигнатуры средней уверенности без AST, анализа типов, импортов и потока данных через переменные. Для Groovy/Perl/R сохранены конкретные исходные ключи value, USER_INPUT и другие из пакета wave23. Настройки API, перегрузки, дополнительные аргументы и реальную возможность эксплуатации нужно проверять вручную. Явные обёртки validate() не совпадают с этими сигнатурами; это не оценка безопасности самой функции validate.
+
+## Миграция и проверки
+
+0013_transforms_catalog_240036 добавляет только 70000 определений, копирует связи родителя и сохраняет историю. Генератор: node scripts/generate-transform-migration.mjs. Старые миграции не изменяются.
+
+tests/transform-rules.test.ts проверяет все 70000 выражений и отрицательные примеры, отсутствие дубликатов, хеш родителя, интеграцию семи языков, JSON/ZIP, координаты и время сканирования. npm run test:transforms-db проверяет реальную изолированную PostgreSQL: отсутствие родителя, полный хеш, все новые определения, повторное применение и откат при несоответствии содержимого.
+
+Описание операций: [JavaScript trimStart](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/trimStart), [Python str](https://docs.python.org/3/library/stdtypes.html#text-sequence-type-str), [PHP ltrim](https://www.php.net/ltrim), [R trimws](https://stat.ethz.ch/R-manual/R-devel/library/base/html/trimws.html).
+`);
+
+writeFileSync(new URL("../docs/security-rules-wave23.md", import.meta.url), `# Ещё 20000 определений и охват 23 языков и форматов
+
+Текущий каталог содержит **${ruleCount} статических определений**. Модуль app/lib/sast-rules-wave23.ts добавляет ровно 20000 уникальных сигнатур, сохраняя прежние 150036 определений, их порядок, метаданные и content hash.
+
+| Набор | Определений |
+|---|---:|
+| JavaScript/TypeScript: HTTP-ввод после trim() | 7500 |
+| Python: HTTP-ввод после strip() | 7500 |
+| PHP: HTTP-ввод внутри trim() | 2000 |
+| Ruby: HTTP-ввод после strip | 2000 |
+| Groovy: 10 API × 10 входных выражений × 4 формы | 400 |
+| Perl: 10 API × 10 входных выражений × 4 формы | 400 |
+| R: 5 API × 10 входных выражений × 4 формы | 200 |
+| Всего новых определений | 20000 |
+
+Это сочетания опасных операций, источников и синтаксических форм, а не 20000 новых классов уязвимостей. trim/strip удаляют пробелы и не являются проверкой команды, SQL, URL или пути. Нормализованный набор наследует CWE и рекомендации исходных HTTP/FW-пар. ID: NORM_HTTP* и NORM_FW*.
+
+Новые языки: Groovy (.groovy/.gvy/.gy/.gsh), Perl (.pl/.pm/.psgi), R (.r/.R/.rmd). Определение по расширению, подсказкам кода и выбору языка в интерфейсе; загрузка через JSON и ZIP. RMarkdown анализируется как текст, без выделения отдельных code chunks.
+
+Groovy покрывает evaluate, GroovyShell, sql.execute/executeUpdate/rows/firstRow, Runtime.exec, System.load и Class.forName. Perl покрывает eval/system/exec, unlink/chdir, require/do, LWP::Simple и Storable::thaw. R покрывает system/system2, source, url и download.file. Четыре формы нового набора: прямой аргумент, скобки, строковый префикс и суффикс; для R используются paste0. ID: GRV0001–GRV0400, PERL0001–PERL0400, RLANG0001–RLANG0200.
+
+Источники включают параметры и тело HTTP-запроса, заголовки, cookies, аргументы CLI и переменные окружения. Разные формы обращения могут представлять один и тот же канал. В выражениях нового языкового набора фиксированы демонстрационные имена value и USER_INPUT: произвольные имена полей не распознаются этими сигнатурами. Нет AST, разрешения импортов и алиасов или доказательства достижимости. Комментарии и строковые примеры могут совпасть. Проверяются только первый аргумент и ограниченные формы выражения; безопасность дополнительных аргументов требует ручной оценки. Сигнатуры с пользовательским путём или URL показывают потенциально опасную операцию и не доказывают выполнение сетевого запроса или обход каталога. Уверенность medium.
+
+Миграция 0012_wave23_catalog_170036 включает только 20000 новых определений и переносит связи родительского снимка в SQL. Повторное применение не дублирует записи, изменение содержимого импортируемых определений вызывает откат транзакции. Генерация: node scripts/generate-wave23-migration.mjs.
+
+Проверки: tests/wave23-rules.test.ts (все 20000 сигнатур, отрицательные примеры, интеграция, координаты, ZIP/JSON и скорость); tests/wave23-rule-db.test.mjs (реальная PostgreSQL, сохранение родителя, повторный импорт и откат); tests/api.integration.test.mjs (серверный анализ новых языков). Команда безопасного DB-теста: npm run test:wave23-db.
+
+Первичные источники: [GroovyShell](https://docs.groovy-lang.org/latest/html/api/groovy/lang/GroovyShell.html), [Groovy SQL](https://docs.groovy-lang.org/latest/html/api/groovy/sql/Sql.html), [Perl eval](https://perldoc.perl.org/functions/eval), [Perl require](https://perldoc.perl.org/functions/require), [R download.file](https://www.stat.ethz.ch/R-manual/R-patched/library/utils/html/download.file.html).
 `);

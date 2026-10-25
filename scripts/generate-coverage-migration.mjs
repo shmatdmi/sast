@@ -5,7 +5,7 @@ import { createRuleSnapshot } from "./lib/sast-rule-seed.mjs";
 import { createRuleExtensionSql } from "./lib/sast-rule-extension.mjs";
 
 const tag = "0011_coverage_20_languages";
-const rules = getStaticRules();
+const rules = getStaticRules().slice(0, 150036);
 const base = createRuleSnapshot(rules.slice(0, -createCoverageRules().length));
 const snapshot = createRuleSnapshot(rules);
 const parentSql = readFileSync(new URL("../drizzle/0010_expression_rule_catalog_150000.sql", import.meta.url), "utf8");

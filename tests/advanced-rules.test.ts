@@ -24,7 +24,7 @@ const previousIds = new Set(staticRuleIds.slice(0, 700));
 
 test("fourth pack adds 300 distinct rules with fixtures and complete metadata", () => {
   assert.equal(rules.length, 300);
-  assert.equal(ruleCount, 150036);
+  assert.equal(ruleCount, 380000);
   assert.equal(new Set(staticRuleIds).size, ruleCount);
   assert.equal(new Set(fixtures.map(f => f.id)).size, 300);
   assert.deepEqual(fixtures.map(f => f.id).sort(), rules.map(r => r.id).sort());

@@ -112,7 +112,7 @@ test("expanded language rules preserve common safe alternatives", () => {
 });
 
 test("ships twenty thousand static rules", () => {
-  assert.equal(ruleCount, 150036);
+  assert.equal(ruleCount, 380000);
 });
 
 test("detects disabled TLS verification and weak Java token randomness", () => {

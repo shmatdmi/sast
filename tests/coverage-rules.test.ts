@@ -18,8 +18,8 @@ const specific = fixtures.filter((fixture) => fixture.language);
 const representatives = [...new Map(specific.map((fixture) => [fixture.language!, fixture])).values()];
 
 test("coverage has twenty real analysis groups with upload and selector support", () => {
-  assert.equal(supportedLanguageCount, 20);
-  assert.equal(new Set(supportedLanguages.map((language) => language.id)).size, 20);
+  assert.equal(supportedLanguageCount, 23);
+  assert.equal(new Set(supportedLanguages.map((language) => language.id)).size, 23);
   for (const { id, label, extensions } of supportedLanguages) {
     assert.equal(languageLabels[id], label);
     for (const extension of extensions) {
@@ -33,13 +33,13 @@ test("coverage has twenty real analysis groups with upload and selector support"
 
 test("appends 36 rules while preserving the 150000-rule catalog fingerprint", () => {
   assert.equal(rules.length, 36);
-  assert.equal(ruleCount, 150036);
+  assert.equal(ruleCount, 380000);
   assert.deepEqual(new Set(fixtures.map((fixture) => fixture.id)), new Set(rules.map((rule) => rule.id)));
   const catalog = getStaticRules();
   const parent = createRuleSnapshot(catalog.slice(0, 150000));
   const sql = readFileSync("drizzle/0010_expression_rule_catalog_150000.sql", "utf8");
   assert.ok(sql.startsWith(`-- Built-in catalog: ${parent.name}; 150000 static rules.`));
-  assert.deepEqual(catalog.slice(150000).map((rule) => rule.id), rules.map((rule) => rule.id));
+  assert.deepEqual(catalog.slice(150000, 150036).map((rule) => rule.id), rules.map((rule) => rule.id));
 });
 
 for (const fixture of fixtures) {
@@ -95,7 +95,7 @@ test("ZIP and JSON API sources retain six language findings and filenames", () =
 });
 
 test("compact migration matches current snapshot and rejects changed parent definitions", () => {
-  const all = getStaticRules();
+  const all = getStaticRules().slice(0, 150036);
   const base = createRuleSnapshot(all.slice(0, 150000));
   const snapshot = createRuleSnapshot(all);
   const sql = createRuleExtensionSql(base, snapshot);

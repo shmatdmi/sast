@@ -9,7 +9,7 @@ const ignoredDirectories = new Set([
 ]);
 const generatedReportPattern = /-sast-report\.json$/i;
 const testFilePattern = /(?:^|\.)(?:test|spec)\.[cm]?[jt]sx?$/i;
-const internalScannerPattern = /(?:^|\/)app\/lib\/(?:sast-engine|sast-languages|sast-rules(?:-expansion|-additional|-advanced|-http|-framework|-composed|-expressions|-coverage)?|demo-code)\.[cm]?[jt]sx?$/i;
+const internalScannerPattern = /(?:^|\/)app\/lib\/(?:sast-engine|sast-languages|sast-rules(?:-expansion|-additional|-advanced|-http|-framework|-composed|-expressions|-coverage|-wave23|-transforms|-transform-expressions)?|demo-code)\.[cm]?[jt]sx?$/i;
 
 export const MAX_SOURCE_FILE_BYTES = 1024 * 1024;
 export const MAX_ARCHIVE_BYTES = 10 * 1024 * 1024;

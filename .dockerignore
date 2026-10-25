@@ -10,3 +10,6 @@ tmp
 *.log
 *.tar.gz
 .env*
+
+runtime-image
+.next

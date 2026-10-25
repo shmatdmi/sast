@@ -109,7 +109,7 @@ const cases: Array<[string, string, string, string]> = [
 
 test("extended catalog contains 86 distinct, documented rules and 20000 total IDs", () => {
   const pack = createExtendedRules(["unknown"]);
-  assert.equal(ruleCount, 150036);
+  assert.equal(ruleCount, 380000);
   assert.equal(new Set(staticRuleIds).size, ruleCount);
   assert.equal(pack.length, 86);
   assert.deepEqual(cases.map(([id]) => id).sort(), pack.map((rule) => rule.id).sort());

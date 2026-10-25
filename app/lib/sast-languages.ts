@@ -20,6 +20,9 @@ export const supportedLanguages = [
   { id: "elixir", label: "Elixir", extensions: ["ex", "exs"] },
   { id: "lua", label: "Lua", extensions: ["lua"] },
   { id: "powershell", label: "PowerShell", extensions: ["ps1", "psm1", "psd1"] },
+  { id: "groovy", label: "Groovy", extensions: ["groovy", "gvy", "gy", "gsh"] },
+  { id: "perl", label: "Perl", extensions: ["pl", "pm", "psgi"] },
+  { id: "r", label: "R", extensions: ["r", "rmd"] },
 ] as const;
 
 export const supportedLanguageCount = supportedLanguages.length;

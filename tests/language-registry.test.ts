@@ -5,7 +5,7 @@ import { detectLanguage } from "../app/lib/sast-engine.ts";
 import { isSupportedSourceFile } from "../app/lib/archive.ts";
 
 test("dashboard coverage and selectors agree with the language registry", () => {
-  assert.equal(supportedLanguageCount, 20);
+  assert.equal(supportedLanguageCount, 23);
   assert.equal(new Set(supportedLanguages.map(language => language.id)).size, supportedLanguageCount);
   assert.ok(languageLabels.auto);
   assert.ok(languageLabels.unknown);

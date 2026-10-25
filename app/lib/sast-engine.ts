@@ -7,6 +7,9 @@ import { createFrameworkRules, getFrameworkRuleApi } from "./sast-rules-framewor
 import { createComposedRules, getComposedRuleApi } from "./sast-rules-composed.ts";
 import { createExpressionRules, getExpressionRuleApi } from "./sast-rules-expressions.ts";
 import { createCoverageRules } from "./sast-rules-coverage.ts";
+import { createWave23Rules, getWave23RuleApi } from "./sast-rules-wave23.ts";
+import { createTransformRules, getTransformRuleApi, getTransformRuleTokens } from "./sast-rules-transforms.ts";
+import { createTransformExpressionRules, getTransformExpressionRuleApi, getTransformExpressionRuleTokens } from "./sast-rules-transform-expressions.ts";
 import { languageByExtension } from "./sast-languages.ts";
 export { languageLabels, supportedLanguageCount } from "./sast-languages.ts";
 
@@ -562,6 +565,9 @@ export function detectLanguage(filename: string, code: string): string {
   // .h is shared by C and C++; an uppercase .C conventionally denotes C++.
   if (filename.endsWith(".C") || (extension === "h" && cppContent.test(code))) return "cpp";
   if (languageByExtension[extension]) return languageByExtension[extension];
+  if (/^\s*#!.*\bperl\b|^\s*use\s+(?:strict|warnings)\b|\$\w+->(?:param|req)\b/m.test(code)) return "perl";
+  if (/^\s*#!.*\bRscript\b|^\s*\w+\s*<-|\b(?:library|require)\s*\(\s*(?:shiny|plumber)\b/m.test(code)) return "r";
+  if (/\bnew\s+GroovyShell\s*\(|^\s*import\s+groovy\.|\bdef\s+\w+\s*=\s*params\./m.test(code)) return "groovy";
   if (cppContent.test(code)) return "cpp";
   if (/^\s*#\s*include\s*[<"]|\bint\s+main\s*\(/m.test(code)) return "c";
   if (/\bimport\s+['"](?:dart:|package:flutter\/)|\bvoid\s+main\s*\(\s*\)\s*(?:async\s*)?\{/m.test(code)) return "dart";
@@ -589,6 +595,11 @@ rules.push(...createFrameworkRules());
 rules.push(...createComposedRules());
 rules.push(...createExpressionRules());
 rules.push(...createCoverageRules());
+rules.push(...createWave23Rules());
+const transformRules = createTransformRules();
+rules.push(...transformRules);
+// Avoid spreading the larger extension into a single function call.
+for (const rule of createTransformExpressionRules(transformRules)) rules.push(rule);
 
 export const ruleCount = rules.length;
 export const staticRuleIds: readonly string[] = rules.map((rule) => rule.id);
@@ -597,7 +608,7 @@ export const staticRuleIds: readonly string[] = rules.map((rule) => rule.id);
 const ruleOrder = new Map(rules.map((rule, index) => [rule.id, index]));
 const ruleGroupsByLanguage = new Map<string, Map<string, Rule[]>>();
 for (const rule of rules) {
-  const api = getHttpRuleApi(rule.id) ?? getFrameworkRuleApi(rule.id) ?? getComposedRuleApi(rule.id) ?? getExpressionRuleApi(rule.id) ?? "";
+  const api = getHttpRuleApi(rule.id) ?? getFrameworkRuleApi(rule.id) ?? getComposedRuleApi(rule.id) ?? getExpressionRuleApi(rule.id) ?? getWave23RuleApi(rule.id) ?? getTransformRuleApi(rule.id) ?? getTransformExpressionRuleApi(rule.id) ?? "";
   for (const language of rule.languages) {
     if (!ruleGroupsByLanguage.has(language)) ruleGroupsByLanguage.set(language, new Map());
     const groups = ruleGroupsByLanguage.get(language)!;
@@ -667,8 +678,10 @@ export function scanCode(code: string, filename = "code.txt", selectedLanguage =
     });
   };
 
+  const compactCode = normalizedCode.replace(/\s+/g, "");
   const activeRules = [...(ruleGroupsByLanguage.get(language) ?? new Map<string, Rule[]>())]
     .flatMap(([api, group]) => !api || normalizedCode.includes(api) ? group : [])
+    .filter(rule => (getTransformRuleTokens(rule.id) ?? getTransformExpressionRuleTokens(rule.id) ?? []).every(token => compactCode.includes(token)))
     .sort((left, right) => ruleOrder.get(left.id)! - ruleOrder.get(right.id)!);
   for (const rule of activeRules) {
     if (rule.scope === "file") {

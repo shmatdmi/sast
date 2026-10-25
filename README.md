@@ -32,9 +32,9 @@ npm run dev
   с отображением в результатах SAST и истории и сохранением в `scan_runs.scanned_lines`
   после завершения сканирования; пустой файл содержит 0 строк, завершающий перенос
   не добавляет строку, пропущенные файлы ZIP не учитываются;
-- 20 групп языков и форматов: JavaScript, TypeScript, Python, Java, PHP, Go, C#, Ruby,
-  Kotlin, Rust, Swift, Scala, Shell, C, C++, Dart, Elixir, Lua, PowerShell и конфигурационные файлы;
-- 150036 статических правил для поиска секретов, SQL/NoSQL/command/template/LDAP-инъекций,
+- 23 группы языков и форматов: JavaScript, TypeScript, Python, Java, PHP, Go, C#, Ruby,
+  Kotlin, Rust, Swift, Scala, Shell, C, C++, Dart, Elixir, Lua, PowerShell, Groovy, Perl, R и конфигурационные файлы;
+- 380000 статических правил для поиска секретов, SQL/NoSQL/command/template/LDAP-инъекций,
   XSS, SSRF, XXE, path traversal, prototype pollution, небезопасной
   десериализации, слабой криптографии, TLS/JWT/cookie-ошибок и опасных
   container/runtime-настроек;
@@ -154,7 +154,7 @@ curl -b cookies.txt \
 
 ## Docker Compose + PostgreSQL
 
-Каталог текущих 150000 SAST-правил также хранится в отдельной схеме `sast_rules`.
+Каталог текущих 380000 SAST-правил также хранится в отдельной схеме `sast_rules`.
 Из них 149000 — сочетания 400 записей опасных API со способами доступа к HTTP-вводу
 и формами составных строк.
 Дополнительные 15000 определений описаны в [каталоге фреймворков](docs/security-rules-framework.md).
@@ -179,10 +179,21 @@ passes it to Docker. The deployed version is shown in the UI and returned by
 `GET /api/health`. Set the `APP_BUILD_VERSION` build argument to use an explicit
 version in CI.
 
+Финальный Docker-образ содержит компактный Node runtime: готовую клиентскую
+и серверную сборку, необходимые зависимости и сжатые SQL-миграции. Инструменты
+сборки и дубликат данных Sites из `dist/.openai` исключены. Все **380000 правил**
+сохранены; миграции читаются потоково, а уже применённые пропускаются по
+существующему журналу Drizzle.
+
+Для локальной подготовки этого пакета используйте `npm run build:node`
+(результат — `runtime-image/`). Проверка полного пакета с запуском сервера,
+миграциями и временной PostgreSQL: `npm run test:runtime` (нужен Docker).
+Публикацию релиза выполняйте через `npm run image:publish`.
+
 1. Create the environment file: `Copy-Item .env.example .env` (or `cp .env.example .env` on Linux).
 2. Replace `POSTGRES_PASSWORD` and `INITIAL_ADMIN_PASSWORD` in `.env` with long random passwords.
 3. Start the stack: `docker compose up -d --build`.
-4. Check it: `docker compose ps` and open `http://localhost:3000/api/health`.
+4. Check it: `docker compose ps` and open `http://localhost/api/health`.
 
 PostgreSQL is available only inside the Compose network and does not publish port 5432 on the host, so it does not conflict with another PostgreSQL container on the server. Data is stored in the named volume `codesentry-sast_sast_postgres_data`. Migrations run automatically before the application starts.
 
@@ -197,3 +208,11 @@ To expose the application on another host port, set `APP_PORT` in `.env`. Do not
 Ещё 50000 определений для составных строк описаны в [каталоге](docs/security-rules-composed.md).
 
 Набор до 150000 расширен ещё на 80000 форм выражений: [каталог](docs/security-rules-expressions.md).
+
+Добавлены 20000 определений нормализованного ввода и Groovy/Perl/R: [каталог](docs/security-rules-wave23.md).
+
+Добавлены ещё 70000 сигнатур строковых преобразований: [каталог](docs/security-rules-transforms.md).
+
+Каталог расширен до **380000 статических определений**: добавлены 139964 сигнатуры
+конкатенации преобразованного ввода с префиксом или суффиксом.
+Состав, ограничения и миграция: [каталог](docs/security-rules-transform-expressions.md).

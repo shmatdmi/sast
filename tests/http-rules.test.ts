@@ -86,7 +86,7 @@ const channels = [
 
 test("20000-rule catalog includes 4000 unique HTTP API/input definitions", () => {
   const rules = createHttpRules();
-  assert.equal(ruleCount, 150036);
+  assert.equal(ruleCount, 380000);
   assert.equal(rules.length, 4000);
   assert.equal(new Set(getStaticRules().map(r => r.id)).size, ruleCount);
   const signatures = getStaticRules().map(r => `${r.languages.join(',')}:${r.pattern}`);

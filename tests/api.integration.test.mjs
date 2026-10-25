@@ -169,6 +169,78 @@ test("administrator cannot block, demote or delete their own account", async () 
   for (const action of ["block", "role", "delete"]) assert.equal((await patchUser(admin.id, action, "user")).status, 400);
   assert.equal((await api(`/api/users?id=${admin.id}`, { method: "DELETE", cookie: adminCookie })).status, 400);
 });
+test("password changes permit the current password and previously used passwords", async () => {
+  const user = await account();
+  let cookie = user.cookie;
+  let currentPassword = "1234567";
+  for (const newPassword of ["1234567", "7654321", "1234567"]) {
+    const response = await api("/api/auth/password", { method: "PUT", cookie, json: { currentPassword, newPassword } });
+    assert.equal(response.status, 204);
+    assert.equal((await api("/api/scans", { cookie })).status, 401);
+    cookie = await login(user.username, newPassword);
+    currentPassword = newPassword;
+  }
+});
+test("JSON scan API analyzes Groovy, Perl and R and stores their findings", async () => {
+  const files = [
+    { name: "src/app.groovy", code: "evaluate(params.value)", id: "GRV0001" },
+    { name: "src/app.pl", code: "system($cgi->param('value'))", id: "PERL0041" },
+    { name: "src/app.R", code: "system(input$value)", id: "RLANG0017" },
+  ];
+  const response = await api("/api/scans/json", { method: "POST", cookie: adminCookie,
+    json: { projectName: "Wave 23", release: "TEST-23", files } });
+  assert.equal(response.status, 201);
+  const result = await response.json();
+  assert.equal(result.filesScanned, 3);
+  assert.equal(result.version, version);
+  for (const { name, id } of files) assert.ok(result.findings.some(finding => finding.ruleId === id && finding.filename === name));
+  const stored = await (await api(`/api/scans?id=${result.scanId}`, { cookie: adminCookie })).json();
+  assert.equal(stored.findings.length, result.findings.length);
+});
+test("transformed input is detected and persisted in seven languages", async () => {
+  const files = [
+    { name: "app.ts", code: "axios.get(String(req.query['value']))", id: "XFORM_HTTPJS281_String" },
+    { name: "app.py", code: "eval(request.args['value'].lower())", id: "XFORM_HTTPPY151_lower" },
+    { name: "app.php", code: "system(ltrim($_GET['value']))", id: "XFORM_HTTPPHP021_ltrim" },
+    { name: "app.rb", code: "eval(params['value'].rstrip)", id: "XFORM_HTTPRB" },
+    { name: "app.groovy", code: "evaluate(String.valueOf(params.value))", id: "XFORM_GRV0001_String_valueOf" },
+    { name: "app.pl", code: "system(lc($cgi->param('value')))", id: "XFORM_PERL0041_lc" },
+    { name: "app.R", code: "system(trimws(input$value))", id: "XFORM_RLANG0017_trimws" },
+  ];
+  const response = await api("/api/scans/json", { method: "POST", cookie: adminCookie,
+    json: { projectName: "Transform coverage", release: "TEST-700", files } });
+  assert.equal(response.status, 201);
+  const result = await response.json();
+  assert.equal(result.filesScanned, files.length);
+  const stored = await (await api(`/api/scans?id=${result.scanId}`, { cookie: adminCookie })).json();
+  for (const { name, id } of files) {
+    assert.ok(result.findings.some(finding => finding.ruleId.startsWith(id) && finding.filename === name), name);
+    assert.ok(stored.findings.some(finding => finding.ruleId.startsWith(id) && finding.filename === name), name);
+  }
+});
+
+test("composed transformed input is detected and persisted with the 380000-rule catalog", async () => {
+  const files = [
+    { name: "app.ts", code: "axios.get('https://' + String(req.query['value']))", id: "TX_PREFIX_XFORM_HTTPJS281_String" },
+    { name: "app.py", code: "eval(request.args['value'].lower() + 'suffix')", id: "TX_SUFFIX_XFORM_HTTPPY151_lower" },
+    { name: "app.php", code: "system('cmd ' . ltrim($_GET['value']))", id: "TX_PREFIX_XFORM_HTTPPHP021_ltrim" },
+    { name: "app.rb", code: "eval(params['value'].rstrip + 'suffix')", id: "TX_SUFFIX_XFORM_HTTPRB" },
+    { name: "app.groovy", code: "evaluate('prefix' + String.valueOf(params.value))", id: "TX_PREFIX_XFORM_GRV0001_String_valueOf" },
+    { name: "app.pl", code: "system(lc($cgi->param('value')) . 'suffix')", id: "TX_SUFFIX_XFORM_PERL0041_lc" },
+    { name: "app.R", code: "system(paste0('cmd ', trimws(input$value)))", id: "TX_PREFIX_XFORM_RLANG0017_trimws" },
+  ];
+  const response = await api("/api/scans/json", { method: "POST", cookie: adminCookie,
+    json: { projectName: "380000 rules", release: "TEST-380", files } });
+  assert.equal(response.status, 201);
+  const result = await response.json();
+  assert.equal(result.filesScanned, files.length);
+  const stored = await (await api(`/api/scans?id=${result.scanId}`, { cookie: adminCookie })).json();
+  for (const { name, id } of files) {
+    assert.ok(result.findings.some(finding => finding.ruleId.startsWith(id) && finding.filename === name), name);
+    assert.ok(stored.findings.some(finding => finding.ruleId.startsWith(id) && finding.filename === name), name);
+  }
+});
+
 test("blocking revokes sessions, prevents login and unblocking restores access", async () => {
   const user = await account();
   assert.equal((await patchUser(user.id, "block")).status, 200);
@@ -223,7 +295,7 @@ test("authenticated dashboard renders coverage, password minimum and the release
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.ok(html.includes(version));
-  assert.match(html, /<strong>20<\/strong>/);
+  assert.match(html, /<strong>23<\/strong>/);
   assert.match(html, /minlength="7"/i);
   assert.doesNotMatch(html, /minlength="10"/i);
 });
