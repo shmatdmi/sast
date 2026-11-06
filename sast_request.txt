@@ -1,0 +1,13 @@
+  curl -c cookies.txt \
+    -H "Content-Type: application/json" \
+    -d '{"username":"shmatdmi","password":"Logstash277"}' \
+    https://84.54.57.64/api/auth/login
+	
+curl -b cookies.txt \
+    -F "archive=@./code.zip;type=application/zip" \
+    -F "release=CODE-1" \
+    -F "projectName=API_test" \
+    https://84.54.57.64/api/scans/archive
+	
+curl -c cookies.txt     -H "Content-Type: application/json"     -d '{"username":"admin","password":"test"}'     https://84.54.57.64/api/auth/logi
+curl -b cookies.txt     -F "archive=@./code.zip;type=application/zip"     -F "release=CODE-1"     -F "projectName=My project"     https://84.54.57.64/api/scans/archive
