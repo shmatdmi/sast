@@ -8,18 +8,21 @@ import {
 import UsersPanel from "./UsersPanel";
 import PasswordDialog from "./PasswordDialog";
 import SonarLite from "./SonarLite";
+import ScanDetails from "./ScanDetails";
 import type { AuthUser } from "../lib/auth";
 import { languageLabels, supportedLanguageCount, ruleCount, scanCode, scanFiles, type Finding, type ScanResult, type Severity } from "../lib/sast-engine";
 import { demoCode } from "../lib/demo-code";
 import { appVersion } from "../lib/version";
 import { scanCodeQuality, type SonarResult } from "../lib/sonar-lite";
+import { COMMIT_HASH_PATTERN, parseScanMetadata, type ScanMetadata } from "../lib/scan-metadata";
+import { buildScanJsonReport, type RecordedScan } from "../lib/scan-report";
 import {
   acceptedSourceExtensions, extractZip, isSupportedSourceFile, MAX_ARCHIVE_BYTES, MAX_SOURCE_FILE_BYTES, type SourceFile,
 } from "../lib/archive";
 
 const severities: Array<Severity | "all"> = ["all", "critical", "high", "medium", "low"];
 const RELEASE_PATTERN = /^[A-Za-z]{2,4}-(?:[1-9][0-9]{0,3})$/;
-type HistoricalScan = {
+type HistoricalScan = ScanMetadata & {
   id: string; projectName: string; release: string; language: string; scannedLines: number;
   durationMs: number; filesScanned: number; summary: ScanResult["summary"]; createdAt: string;
 };
@@ -85,8 +88,8 @@ export default function SastWorkspace({ user }: { user: AuthUser }) {
   const [dragging, setDragging] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [sonarScanning, setSonarScanning] = useState(false);
-  const [sonarResult, setSonarResult] = useState<SonarResult | null>(null);
-  const [result, setResult] = useState<ScanResult | null>(null);
+  const [sonarResult, setSonarResult] = useState<RecordedScan<SonarResult> | null>(null);
+  const [result, setResult] = useState<RecordedScan<ScanResult> | null>(null);
   const [filter, setFilter] = useState<Severity | "all">("all");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState("");
@@ -94,6 +97,7 @@ export default function SastWorkspace({ user }: { user: AuthUser }) {
   const [archiveSkipped, setArchiveSkipped] = useState(0);
   const [activeSection, setActiveSection] = useState("overview");
   const [release, setRelease] = useState("");
+  const [commitHash, setCommitHash] = useState("");
   const [selectedPractices, setSelectedPractices] = useState({ sast: true, sonar: true });
   const [historyQuery, setHistoryQuery] = useState("");
   const [history, setHistory] = useState<HistoricalScan[]>([]);
@@ -151,7 +155,7 @@ export default function SastWorkspace({ user }: { user: AuthUser }) {
       } else {
         setArchiveFiles([]); setArchiveSkipped(0); setCode(await file.text());
       }
-      setFilename(file.name); setFileSize(file.size); setResult(null); setSonarResult(null); setNotice("");
+      setFilename(file.name); setFileSize(file.size); setResult(null); setSonarResult(null); setCommitHash(""); setNotice("");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Не удалось прочитать файл. Попробуйте выбрать его ещё раз.");
     }
@@ -160,9 +164,12 @@ export default function SastWorkspace({ user }: { user: AuthUser }) {
   const analyze = async () => {
     if (!(archiveFiles.length ? archiveFiles.some((file) => file.code.trim()) : code.trim())) { setNotice("Добавьте исходный код или загрузите файл, чтобы начать анализ."); return; }
     if (!RELEASE_PATTERN.test(release)) { setNotice("Укажите релиз: 2–4 английские буквы, дефис и число от 1 до 9999. Например: test-456."); return; }
+    if (commitHash.trim() && !COMMIT_HASH_PATTERN.test(commitHash.trim())) { setNotice("Укажите хеш коммита: 7–40 или 64 шестнадцатеричных символа."); return; }
+    const metadata = parseScanMetadata({ commitHash: commitHash.trim() }, new Date().toISOString());
+    const projectName = filename || "code.txt";
     setNotice(""); setScanning(true);
     await new Promise((resolve) => window.setTimeout(resolve, 560));
-    const next = archiveFiles.length ? scanFiles(archiveFiles) : scanCode(code, filename || "code.txt", language);
+    const next = { ...(archiveFiles.length ? scanFiles(archiveFiles) : scanCode(code, projectName, language)), ...metadata, projectName, release };
     setResult(next); setExpanded(new Set(next.findings.slice(0, 2).map((finding) => finding.id)));
     setFilter("all");
     try {
@@ -170,7 +177,7 @@ export default function SastWorkspace({ user }: { user: AuthUser }) {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          projectName: filename || "code.txt", release, language: next.language,
+          projectName, release: next.release, ...metadata, language: next.language,
           scannedLines: next.scannedLines, durationMs: next.durationMs,
           filesScanned: next.filesScanned, summary: next.summary, findings: next.findings,
         }),
@@ -188,13 +195,15 @@ export default function SastWorkspace({ user }: { user: AuthUser }) {
   const analyzeSonar = async () => {
     if (!sonarSources.some((source) => source.code.trim())) { setNotice("Добавьте исходный код или загрузите файл, чтобы начать анализ."); return; }
     if (!RELEASE_PATTERN.test(release)) { setNotice("Укажите релиз: 2–4 английские буквы, дефис и число от 1 до 9999. Например: test-456."); return; }
+    if (commitHash.trim() && !COMMIT_HASH_PATTERN.test(commitHash.trim())) { setNotice("Укажите хеш коммита: 7–40 или 64 шестнадцатеричных символа."); return; }
+    const metadata = parseScanMetadata({ commitHash: commitHash.trim() }, new Date().toISOString());
     setNotice(""); setSonarScanning(true);
-    const next = scanCodeQuality(sonarSources);
+    const next = { ...scanCodeQuality(sonarSources), ...metadata, projectName: filename || "code.txt", release };
     setSonarResult(next);
     try {
       const response = await fetch("/api/sonar-scans", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ projectName: filename || "code.txt", release, result: next }),
+        body: JSON.stringify({ projectName: next.projectName, release: next.release, ...metadata, result: next }),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
     } catch (error) {
@@ -232,8 +241,10 @@ export default function SastWorkspace({ user }: { user: AuthUser }) {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const stored = await response.json() as HistoricalScan & { findings: Finding[] };
       setFilename(stored.projectName); setRelease(stored.release);
+      setCommitHash(stored.commitHash ?? ""); setSonarResult(null);
       setResult({ language: stored.language, scannedLines: stored.scannedLines, durationMs: stored.durationMs,
-        filesScanned: stored.filesScanned, summary: stored.summary, findings: stored.findings });
+        filesScanned: stored.filesScanned, summary: stored.summary, findings: stored.findings,
+        startedAt: stored.startedAt, commitHash: stored.commitHash, projectName: stored.projectName, release: stored.release });
       setFilter("all"); setExpanded(new Set());
       window.setTimeout(() => document.getElementById("findings")?.scrollIntoView({ behavior: "smooth" }), 50);
     } catch (error) {
@@ -243,32 +254,34 @@ export default function SastWorkspace({ user }: { user: AuthUser }) {
   };
 
   const clear = () => {
+    setCommitHash("");
     setCode(""); setFilename(""); setFileSize(0); setResult(null); setSonarResult(null); setNotice(""); setArchiveFiles([]); setArchiveSkipped(0);
     if (inputRef.current) inputRef.current.value = "";
   };
 
   const loadDemo = () => {
+    setCommitHash("");
     setCode(demoCode); setFilename("vulnerable-api.js"); setFileSize(new Blob([demoCode]).size);
     setLanguage("auto"); setResult(null); setSonarResult(null); setNotice(""); setArchiveFiles([]); setArchiveSkipped(0);
   };
 
   const exportReport = () => {
     if (!result) return;
-    const report = { tool: "CodeSentry Local SAST", version: appVersion, release, scannedAt: new Date().toISOString(), file: filename || "code.txt", ...result };
+    const report = buildScanJsonReport("CodeSentry Local SAST", appVersion, result);
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = `${(filename || "scan").replace(/\.[^.]+$/, "")}-sast-report.json`;
+    link.download = `${result.projectName.replace(/\.[^.]+$/, "")}-sast-report.json`;
     link.click(); URL.revokeObjectURL(link.href);
   };
 
   const exportSonarReport = () => {
     if (!sonarResult) return;
-    const report = { tool: "CodeSentry Sonar Lite", version: appVersion, release, scannedAt: new Date().toISOString(), file: filename || "code.txt", ...sonarResult };
+    const report = buildScanJsonReport("CodeSentry Sonar Lite", appVersion, sonarResult);
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = `${(filename || "scan").replace(/\.[^.]+$/, "")}-sonar-report.json`;
+    link.download = `${sonarResult.projectName.replace(/\.[^.]+$/, "")}-sonar-report.json`;
     link.click(); URL.revokeObjectURL(link.href);
   };
 
@@ -279,11 +292,13 @@ export default function SastWorkspace({ user }: { user: AuthUser }) {
       version: "2.1.0",
       $schema: "https://json.schemastore.org/sarif-2.1.0.json",
       runs: [{
+        invocations: result.startedAt ? [{ startTimeUtc: result.startedAt, executionSuccessful: true }] : undefined,
+        properties: { release: result.release, startedAt: result.startedAt, commitHash: result.commitHash },
         tool: { driver: {
           name: "CodeSentry Local SAST",
           version: appVersion,
           informationUri: "https://github.com/shmatdmi/sast",
-          properties: { release },
+          properties: { release: result.release },
           rules: uniqueRules.map((finding) => ({
             id: finding.ruleId,
             name: finding.title,
@@ -298,7 +313,7 @@ export default function SastWorkspace({ user }: { user: AuthUser }) {
           level: finding.severity === "critical" || finding.severity === "high" ? "error" : finding.severity === "medium" ? "warning" : "note",
           message: { text: finding.description + " " + finding.recommendation },
           locations: [{ physicalLocation: {
-            artifactLocation: { uri: finding.filename || filename || "code.txt" },
+            artifactLocation: { uri: finding.filename || result.projectName },
             region: { startLine: finding.line, startColumn: finding.column, snippet: { text: finding.snippet } },
           } }],
           properties: { severity: finding.severity, confidence: finding.confidence, cwe: finding.cwe, category: finding.category },
@@ -308,7 +323,7 @@ export default function SastWorkspace({ user }: { user: AuthUser }) {
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/sarif+json" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = `${(filename || "scan").replace(/\.[^.]+$/, "")}.sarif`;
+    link.download = `${result.projectName.replace(/\.[^.]+$/, "")}.sarif`;
     link.click(); URL.revokeObjectURL(link.href);
   };
 
@@ -334,7 +349,7 @@ export default function SastWorkspace({ user }: { user: AuthUser }) {
       </aside>
       <div className="app-main">
         <header className="topbar">
-          <div className="breadcrumbs"><span>CodeSentry</span><i>/</i><strong>Security overview</strong></div>
+          <div className="breadcrumbs"><span>CodeSentry</span><i>/</i><strong>Мониторинг безопасности</strong></div>
           <div className="topbar-actions"><span className="privacy-badge"><LockIcon size={14} />Код не загружается в облако</span><span className="account-name"><UserIcon size={14} />{user.displayName}</span><button className="topbar-button" onClick={() => setPasswordOpen(true)}>Сменить пароль</button><button className="topbar-button" onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); window.location.reload(); }}>Выйти</button></div>
         </header>
         <div className="dashboard-content">
@@ -350,7 +365,7 @@ export default function SastWorkspace({ user }: { user: AuthUser }) {
           <section className="history-panel" id="history">
             <div className="panel-header"><div><span className="panel-dot" /><div><h2>История сканирований</h2><p>Поиск по релизу или имени проекта</p></div></div></div>
             <div className="history-search"><input value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void searchHistory(); }} placeholder="test-456 или project.zip" aria-label="Поиск в истории" /><button onClick={() => void searchHistory()} disabled={historyLoading}>{historyLoading ? "Ищем…" : "Найти"}</button></div>
-            {history.length > 0 && <div className="history-list">{history.map((scan) => <button key={scan.id} onClick={() => void openHistoricalScan(scan.id)}><strong>{scan.release}</strong><span>{scan.projectName}</span><span>{scan.scannedLines.toLocaleString("ru-RU")} строк · {scan.filesScanned} файлов · {scan.summary.total} находок · {new Date(scan.createdAt).toLocaleString("ru-RU")}</span></button>)}</div>}
+            {history.length > 0 && <div className="history-list">{history.map((scan) => <button key={scan.id} onClick={() => void openHistoricalScan(scan.id)}><strong>{scan.release}</strong><span>{scan.projectName}</span><span>{scan.scannedLines.toLocaleString("ru-RU")} строк · {scan.filesScanned} файлов · {scan.summary.total} находок · {scan.startedAt ? `Запуск: ${new Date(scan.startedAt).toLocaleString("ru-RU", { timeZoneName: "short" })}` : `Сохранён: ${new Date(scan.createdAt).toLocaleString("ru-RU")}`} · Коммит: <code title={scan.commitHash ?? undefined}>{scan.commitHash?.slice(0, 12) ?? "не указан"}</code></span></button>)}</div>}
           </section>
           <section className="workspace-shell" id="scanner" aria-label="Новый анализ">
             <div className="panel-header"><div><span className="panel-dot" /><div><h2>Новый анализ</h2><p>Источник, конфигурация и запуск практик</p></div></div><span className="panel-time">LOCAL / READY</span></div>
@@ -374,6 +389,8 @@ export default function SastWorkspace({ user }: { user: AuthUser }) {
         <div className="action-bar">
           <label>Релиз<input className="release-input" value={release} onChange={(event) => setRelease(event.target.value)} placeholder="test-456" required pattern="[A-Za-z]{2,4}-[1-9][0-9]{0,3}" aria-describedby="release-hint" /></label>
           <small id="release-hint" className="release-hint">2–4 буквы A–Z, дефис, число 1–9999</small>
+          <label>Хеш коммита<input className="release-input commit-input" value={commitHash} onChange={(event) => setCommitHash(event.target.value)} placeholder="Необязательно" maxLength={64} spellCheck={false} autoCapitalize="none" aria-describedby="commit-hint" /></label>
+          <small id="commit-hint" className="release-hint">Хеш проверяемого коммита из git rev-parse HEAD</small>
           <fieldset className="practice-picker">
             <legend>Практики</legend>
             <label><input type="checkbox" checked={selectedPractices.sast} onChange={(event) => setSelectedPractices((current) => ({ ...current, sast: event.target.checked }))} />SAST</label>
@@ -387,8 +404,9 @@ export default function SastWorkspace({ user }: { user: AuthUser }) {
           </section>
 
       <section className="results sast-panel" id="findings" ref={resultsRef} aria-live="polite">
-        <div className="results-heading"><div><span className="panel-dot warning" /><div><h2>SAST</h2><p>{result ? `Результат анализа · ${release} · ${filename || "code.txt"}` : "Статический анализ безопасности исходного кода"}</p></div></div>{result && <div><button className="export-button" onClick={exportSarif}><DownloadIcon size={16} />SARIF</button><button className="export-button" onClick={exportReport}><DownloadIcon size={16} />JSON</button></div>}</div>
+        <div className="results-heading"><div><span className="panel-dot warning" /><div><h2>SAST</h2><p>{result ? `Результат анализа · ${result.release} · ${result.projectName}` : "Статический анализ безопасности исходного кода"}</p></div></div>{result && <div><button className="export-button" onClick={exportSarif}><DownloadIcon size={16} />SARIF</button><button className="export-button" onClick={exportReport}><DownloadIcon size={16} />JSON</button></div>}</div>
         {result ? <>
+        <ScanDetails startedAt={result.startedAt} commitHash={result.commitHash} />
         <p title="Все физические строки проверенных файлов, включая пустые строки и комментарии. Пропущенные файлы архива не учитываются.">Проверено строк: <strong>{result.scannedLines.toLocaleString("ru-RU")}</strong> · Язык: <strong>{languageLabels[result.language] ?? result.language}</strong> · Файлов: <strong>{result.filesScanned ?? 1}</strong> · Включая пустые строки и комментарии</p>
         <div className="summary-grid">
           <div className="score-card"><ScoreRing score={result.summary.score} /><div><span>Оценка безопасности</span><strong>{result.summary.score >= 85 ? "Хороший результат" : result.summary.score >= 60 ? "Требует внимания" : "Высокий риск"}</strong><p>На основе серьёзности и количества найденных проблем</p></div></div>

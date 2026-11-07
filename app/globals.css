@@ -14,6 +14,12 @@
 }
 
 * { box-sizing: border-box; }
+.scan-details { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 16px 18px; font-size: 12px; }
+.scan-details > div { min-width: 0; }
+.scan-details dt { margin-bottom: 4px; color: var(--muted); }
+.scan-details dd { margin: 0; overflow-wrap: anywhere; }
+.scan-details code, .commit-input { font-family: var(--font-geist-mono), monospace; }
+.action-bar .commit-input { width: min(260px, 100%); }
 html { scroll-behavior: smooth; }
 body {
   margin: 0;

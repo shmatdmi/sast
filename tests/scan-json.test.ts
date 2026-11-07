@@ -2,11 +2,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_SCAN_JSON_BYTES, parseScanJson, readScanJson, ScanInputError } from "../app/lib/scan-json.ts";
 import { scanFiles } from "../app/lib/sast-engine.ts";
+import { ScanMetadataError } from "../app/lib/scan-metadata.ts";
 
 const payload = () => ({ projectName: "Example", release: "TEST-1", files: [{ name: "src/app.js", code: "eval(req.query.code);\n" }] });
 const inputError = (status: number) => (error: unknown) => error instanceof ScanInputError && error.status === status;
 const request = (body: string, contentType = "application/json") => new Request("http://localhost/api/scans/json", {
   method: "POST", headers: { "content-type": contentType }, body,
+});
+
+test("JSON scan accepts and normalizes a commit hash while supporting existing callers", () => {
+  assert.equal(parseScanJson(payload()).commitHash, null);
+  assert.equal(parseScanJson({ ...payload(), commitHash: " ABC1234 " }).commitHash, "abc1234");
+  assert.throws(() => parseScanJson({ ...payload(), commitHash: "not-a-commit" }), ScanMetadataError);
 });
 
 test("JSON sources produce real findings with filenames and line counts", async () => {

@@ -1,6 +1,7 @@
 import { getDb } from "../../../db";
 import { sonarScanIssues, sonarScanRuns } from "../../../db/schema";
 import { requireApiUser } from "../../lib/auth";
+import { parseScanMetadata, ScanMetadataError } from "../../lib/scan-metadata";
 
 const RELEASE_PATTERN = /^[A-Za-z]{2,4}-(?:[1-9][0-9]{0,3})$/;
 const countFields = ["files", "lines", "codeLines", "commentLines", "complexity", "duplicatedLines", "debtMinutes"] as const;
@@ -36,17 +37,21 @@ function parsePayload(value: unknown) {
 }
 
 export async function POST(request: Request) {
+  const startedAt = new Date().toISOString();
   const auth = await requireApiUser(request);
   if ("response" in auth) return auth.response;
   try {
     if (Number(request.headers.get("content-length") ?? 0) > 5_242_880) return Response.json({ error: "Payload is too large" }, { status: 413 });
-    const payload = parsePayload(await request.json());
+    const input = await request.json();
+    const payload = parsePayload(input);
     if (!payload) return Response.json({ error: "Invalid Sonar scan payload" }, { status: 400 });
+    const metadata = parseScanMetadata(input, startedAt);
     const created = await getDb().transaction(async (tx) => {
       const [run] = await tx.insert(sonarScanRuns).values({
         projectName: payload.projectName, release: payload.release, gate: payload.gate, rating: payload.rating,
         metrics: payload.metrics as never, counts: payload.counts as never,
-      }).returning({ id: sonarScanRuns.id, createdAt: sonarScanRuns.createdAt });
+        startedAt: new Date(metadata.startedAt), commitHash: metadata.commitHash,
+      }).returning({ id: sonarScanRuns.id, createdAt: sonarScanRuns.createdAt, startedAt: sonarScanRuns.startedAt, commitHash: sonarScanRuns.commitHash });
       if (payload.issues.length) await tx.insert(sonarScanIssues).values(payload.issues.map((value) => {
         const issue = value as Record<string, unknown>;
         return { sonarScanRunId: run.id, issueId: String(issue.id), type: String(issue.type), severity: String(issue.severity),
@@ -56,6 +61,7 @@ export async function POST(request: Request) {
     });
     return Response.json(created, { status: 201 });
   } catch (error) {
+    if (error instanceof ScanMetadataError) return Response.json({ error: error.message }, { status: 400 });
     if (error instanceof SyntaxError) return Response.json({ error: "Invalid JSON" }, { status: 400 });
     console.error("Failed to save Sonar scan", error);
     return Response.json({ error: "Failed to save Sonar scan" }, { status: 500 });

@@ -17,9 +17,9 @@ let worker;
 let adminCookie;
 let version;
 const origin = "https://codesentry.test";
-async function api(path, { method = "GET", cookie, json, body, headers = {} } = {}) {
+async function api(path, { method = "GET", cookie, token, json, body, headers = {} } = {}) {
   const response = await worker.fetch(new Request(`${origin}${path}`, {
-    method, headers: { ...headers, ...(cookie ? { cookie } : {}), ...(json !== undefined ? { "content-type": "application/json" } : {}) },
+    method, headers: { ...headers, ...(cookie ? { cookie } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}), ...(json !== undefined ? { "content-type": "application/json" } : {}) },
     body: json !== undefined ? JSON.stringify(json) : body,
   }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
   return response;
@@ -62,6 +62,13 @@ before(async () => {
       for (const statement of migration.split("--> statement-breakpoint").filter(s => s.trim())) await tx.unsafe(statement);
     });
   }
+  // Preserve legacy records without inventing a start time or source revision.
+  await sql`INSERT INTO scan_runs (project_name, release, language, scanned_lines, duration_ms, summary)
+    VALUES ('Legacy metadata', 'OLD-1', 'javascript', 1, 0, ${sql.json(emptySummary)})`;
+  const metadataMigration = await readFile(new URL("../drizzle/0015_scan_metadata.sql", import.meta.url), "utf8");
+  await sql.begin(async tx => {
+    for (const statement of metadataMigration.split("--> statement-breakpoint").filter(s => s.trim())) await tx.unsafe(statement);
+  });
   globalThis.postgresClient = sql;
   ({ default: worker } = await import("../dist/server/index.js"));
   adminCookie = await login("test-admin", "admin-test-password");
@@ -117,6 +124,102 @@ test("logout deletes the session and expires the browser cookie", async () => {
   assert.match(response.headers.get("set-cookie"), /Max-Age=0/);
   assert.equal((await api("/api/scans", { cookie: user.cookie })).status, 401);
   assert.equal((await api("/api/auth/logout", { method: "POST" })).status, 204);
+});
+
+test("login returns a non-cacheable Bearer token with the same lifetime and value as its cookie", async () => {
+  const response = await api("/api/auth/login", { method: "POST", json: { username: "test-admin", password: "admin-test-password" } });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("pragma"), "no-cache");
+  const cookie = cookieOf(response);
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.token_type, "Bearer");
+  assert.equal(body.expires_in, 43200);
+  assert.match(body.access_token, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(body.access_token, cookie.split("=")[1]);
+  const [stored] = await sql`SELECT expires_at FROM user_sessions WHERE token_hash = ${createHash("sha256").update(body.access_token).digest("hex")}`;
+  assert.equal(body.expires_at, new Date(stored.expires_at).toISOString());
+  assert.equal((await api("/api/users", { token: body.access_token })).status, 200);
+});
+
+test("Bearer tokens authorize JSON, ZIP, saved SAST, Sonar Lite and history requests without cookies", async () => {
+  const user = await account();
+  const token = user.cookie.split("=")[1];
+  const scanned = await api("/api/scans/json", { method: "POST", token, json: {
+    projectName: "Bearer project", release: "API-1", files: [{ name: "main.js", code: "const value = 1;" }],
+  } });
+  assert.equal(scanned.status, 201);
+  const { scanId } = await scanned.json();
+  assert.equal((await api(`/api/scans?id=${scanId}`, { token })).status, 200);
+  assert.equal((await api("/api/scans?q=Bearer", { token })).status, 200);
+  assert.equal((await api("/api/scans", { method: "POST", token, json: scanPayload() })).status, 201);
+  assert.equal((await api("/api/sonar-scans", { method: "POST", token, json: sonarPayload() })).status, 201);
+  const form = new FormData();
+  form.set("archive", new File([zipSync({ "main.js": strToU8("const value = 1;") })], "project.zip", { type: "application/zip" }));
+  form.set("release", "API-2");
+  assert.equal((await api("/api/scans/archive", { method: "POST", token, body: form })).status, 201);
+});
+
+test("Bearer authentication preserves role restrictions and takes precedence over a cookie", async () => {
+  const user = await account();
+  const token = user.cookie.split("=")[1];
+  for (const method of ["GET", "POST", "PATCH", "DELETE"]) {
+    assert.equal((await api("/api/users", { method, token, ...(method === "POST" || method === "PATCH" ? { json: {} } : {}) })).status, 403);
+  }
+  assert.equal((await api("/api/users", { token, cookie: adminCookie })).status, 403);
+  assert.equal((await api("/api/scans", { token, cookie: "codesentry_session=invalid" })).status, 200);
+  assert.equal((await api("/api/scans", { cookie: adminCookie })).status, 200);
+});
+
+test("expired, forged and malformed Bearer credentials return 401 without falling back to a valid cookie", async () => {
+  const user = await account();
+  await sql`UPDATE user_sessions SET expires_at = now() - interval '1 minute' WHERE user_id = ${user.id}`;
+  for (const authorization of ["Bearer " + user.cookie.split("=")[1], "Bearer " + "A".repeat(43), "Bearer forged", "Basic abc", "Bearer", ""]) {
+    const response = await api("/api/scans", { cookie: adminCookie, headers: { authorization } });
+    assert.equal(response.status, 401);
+    assert.equal(response.headers.get("www-authenticate"), "Bearer");
+  }
+  assert.equal((await api("/api/scans", { headers: { cookie: "codesentry_session=%" } })).status, 401);
+});
+
+test("Bearer logout revokes only the selected session for both transports", async () => {
+  const user = await account();
+  const token = user.cookie.split("=")[1];
+  const anotherCookie = await login(user.username, "1234567");
+  const response = await api("/api/auth/logout", { method: "POST", token });
+  assert.equal(response.status, 204);
+  assert.match(response.headers.get("set-cookie"), /Max-Age=0/);
+  assert.equal((await api("/api/scans", { token })).status, 401);
+  assert.equal((await api("/api/scans", { cookie: user.cookie })).status, 401);
+  assert.equal((await api("/api/scans", { cookie: anotherCookie })).status, 200);
+  assert.equal((await api("/api/auth/logout", { method: "POST", cookie: anotherCookie })).status, 204);
+  assert.equal((await api("/api/scans", { token: anotherCookie.split("=")[1] })).status, 401);
+});
+
+test("blocking, password resets, role changes and account deletion invalidate Bearer tokens", async () => {
+  for (const action of ["block", "reset-password", "role", "delete"]) {
+    const user = await account();
+    const token = user.cookie.split("=")[1];
+    assert.equal((await api("/api/scans", { token })).status, 200);
+    const response = action === "delete"
+      ? await api(`/api/users?id=${user.id}`, { method: "DELETE", cookie: adminCookie })
+      : await patchUser(user.id, action, action === "role" ? "admin" : undefined);
+    assert.equal(response.status, action === "delete" ? 204 : 200);
+    assert.equal((await api("/api/scans", { token })).status, 401);
+  }
+});
+
+test("changing a password via Bearer revokes every token and cookie session", async () => {
+  const user = await account();
+  const token = user.cookie.split("=")[1];
+  const secondCookie = await login(user.username, "1234567");
+  assert.equal((await api("/api/auth/password", { method: "PUT", token, json: { currentPassword: "1234567", newPassword: "7654321" } })).status, 204);
+  for (const oldToken of [token, secondCookie.split("=")[1]]) {
+    assert.equal((await api("/api/scans", { token: oldToken })).status, 401);
+  }
+  assert.equal((await api("/api/scans", { cookie: user.cookie })).status, 401);
+  await login(user.username, "7654321");
 });
 test("regular users cannot administer accounts", async () => {
   const user = await account();
@@ -305,11 +408,15 @@ test("health returns the database state and the same release version as scans", 
   assert.deepEqual(await response.json(), { status: "ok", database: "connected", version });
 });
 test("JSON scan runs analysis and persists its findings atomically", async () => {
+  const before = Date.now();
+  const commitHash = "a1b2c3d4".repeat(5);
   const response = await api("/api/scans/json", { method: "POST", cookie: adminCookie,
-    json: { projectName: " JSON project ", release: " TEST-3 ", files: [{ name: "src/api.js", code: "eval(input);" }, { name: "src/main.py", code: "print('hello')" }] } });
+    json: { projectName: " JSON project ", release: " TEST-3 ", commitHash: commitHash.toUpperCase(), files: [{ name: "src/api.js", code: "eval(input);" }, { name: "src/main.py", code: "print('hello')" }] } });
   assert.equal(response.status, 201);
   const result = await response.json();
   assert.equal(result.version, version);
+  assert.equal(result.commitHash, commitHash);
+  assert.ok(Date.parse(result.startedAt) >= before && Date.parse(result.startedAt) <= Date.now());
   assert.equal(result.projectName, "JSON project");
   assert.equal(result.filesScanned, 2);
   assert.equal(result.language, "multiple");
@@ -319,6 +426,8 @@ test("JSON scan runs analysis and persists its findings atomically", async () =>
   const stored = await detail.json();
   assert.equal(stored.findings.length, result.findings.length);
   assert.deepEqual(stored.summary, result.summary);
+  assert.equal(stored.startedAt, result.startedAt);
+  assert.equal(stored.commitHash, commitHash);
   for (const finding of result.findings) assert.ok(stored.findings.some(item => item.id === finding.id && item.filename === finding.filename && item.ruleId === finding.ruleId));
 });
 test("invalid JSON scans are rejected without creating database rows", async () => {
@@ -342,6 +451,8 @@ test("stored scan API saves empty reports, searches by project and release, and 
   const detail = await (await api(`/api/scans?id=${id}`, { cookie: adminCookie })).json();
   assert.deepEqual(detail.findings, []);
   assert.equal(detail.filesScanned, 1);
+  assert.ok(Number.isFinite(Date.parse(detail.startedAt)));
+  assert.equal(detail.commitHash, null);
   for (const q of [payload.projectName.toLowerCase(), payload.release.toLowerCase()]) {
     const results = await (await api(`/api/scans?q=${encodeURIComponent(q)}`, { cookie: adminCookie })).json();
     assert.ok(results.some(scan => scan.id === id));
@@ -351,11 +462,35 @@ test("stored scan API saves empty reports, searches by project and release, and 
 });
 test("stored scan API rejects malformed payloads and size declarations", async () => {
   for (const change of [{ projectName: "" }, { release: "TEST-0" }, { scannedLines: -1 }, { durationMs: 1.5 },
-    { findings: {} }, { findings: Array(10001).fill({}) }, { summary: { ...emptySummary, score: 101 } }]) {
+    { findings: {} }, { findings: Array(10001).fill({}) }, { summary: { ...emptySummary, score: 101 } },
+    { commitHash: "not-a-hash" }, { commitHash: 123 }, { startedAt: "yesterday" }, { startedAt: "2026-11-07" }]) {
     assert.equal((await api("/api/scans", { method: "POST", cookie: adminCookie, json: { ...scanPayload(), ...change } })).status, 400);
   }
   assert.equal((await api("/api/scans", { method: "POST", cookie: adminCookie, body: "{", headers: { "content-type": "application/json" } })).status, 400);
   assert.equal((await api("/api/scans", { method: "POST", cookie: adminCookie, json: scanPayload(), headers: { "content-length": "5242881" } })).status, 413);
+});
+
+test("stored scans retain the original start and commit in details and history", async () => {
+  const payload = { ...scanPayload(), startedAt: "2026-11-07T09:10:11.123Z", commitHash: "abcdef1" };
+  const response = await api("/api/scans", { method: "POST", cookie: adminCookie, json: payload });
+  assert.equal(response.status, 201);
+  const saved = await response.json();
+  const detail = await (await api(`/api/scans?id=${saved.id}`, { cookie: adminCookie })).json();
+  const history = await (await api("/api/scans?q=Saved", { cookie: adminCookie })).json();
+  for (const value of [saved, detail, history.find(scan => scan.id === saved.id)]) {
+    assert.equal(value.startedAt, payload.startedAt);
+    assert.equal(value.commitHash, payload.commitHash);
+  }
+});
+
+test("legacy scan metadata stays unknown and its findings remain readable", async () => {
+  const history = await (await api("/api/scans?q=Legacy metadata", { cookie: adminCookie })).json();
+  assert.equal(history.length, 1);
+  const detail = await (await api(`/api/scans?id=${history[0].id}`, { cookie: adminCookie })).json();
+  assert.equal(detail.startedAt, null);
+  assert.equal(detail.commitHash, null);
+  assert.deepEqual(detail.summary, emptySummary);
+  assert.deepEqual(detail.findings, []);
 });
 test("failed finding insertion rolls back its scan run", async () => {
   const [before] = await sql`SELECT count(*)::int AS count FROM scan_runs`;
@@ -389,15 +524,33 @@ test("JSON API scans all six added languages and retains their filenames", async
   for (const [filename, , ruleId] of cases) assert.ok(result.findings.some(finding => finding.ruleId === ruleId && finding.filename === filename));
 });
 test("ZIP scan uses the archive name, skips unsupported files and persists real findings", async () => {
-  const response = await api("/api/scans/archive", { method: "POST", cookie: adminCookie, body: archiveForm() });
+  const before = Date.now();
+  const form = archiveForm();
+  form.set("commitHash", "ABCDEF1");
+  const response = await api("/api/scans/archive", { method: "POST", cookie: adminCookie, body: form });
   assert.equal(response.status, 201);
   const result = await response.json();
   assert.equal(result.projectName, "project");
+  assert.equal(result.commitHash, "abcdef1");
+  assert.ok(Date.parse(result.startedAt) >= before && Date.parse(result.startedAt) <= Date.now());
   assert.equal(result.skippedFiles, 1);
   assert.equal(result.filesScanned, 1);
   assert.ok(result.findings.some(finding => finding.ruleId === "JS001"));
   const detail = await (await api(`/api/scans?id=${result.scanId}`, { cookie: adminCookie })).json();
   assert.equal(detail.findings.length, result.findings.length);
+  assert.equal(detail.startedAt, result.startedAt);
+  assert.equal(detail.commitHash, result.commitHash);
+});
+
+test("invalid source commit hashes do not create scan rows", async () => {
+  const [before] = await sql`SELECT count(*)::int AS count FROM scan_runs`;
+  const json = { projectName: "Invalid metadata", release: "TEST-1", commitHash: "HEAD", files: [{ name: "app.js", code: "eval(input)" }] };
+  assert.equal((await api("/api/scans/json", { method: "POST", cookie: adminCookie, json })).status, 400);
+  const form = archiveForm();
+  form.set("commitHash", new File(["abcdef1"], "hash.txt"));
+  assert.equal((await api("/api/scans/archive", { method: "POST", cookie: adminCookie, body: form })).status, 400);
+  const [after] = await sql`SELECT count(*)::int AS count FROM scan_runs`;
+  assert.equal(after.count, before.count);
 });
 test("ZIP API rejects wrong media types, empty archives, corrupt data and traversal", async () => {
   assert.equal((await api("/api/scans/archive", { method: "POST", cookie: adminCookie, json: {} })).status, 415);
@@ -410,12 +563,18 @@ test("ZIP API rejects wrong media types, empty archives, corrupt data and traver
 test("Sonar API persists metrics and issue details and accepts empty reports", async () => {
   for (const issue of [undefined, { id: "issue-1", file: "src/app.js", line: 1, type: "bug", severity: "major", message: "Empty catch", rule: "SL2001", effortMinutes: 10 }]) {
     const payload = sonarPayload();
+    payload.startedAt = "2026-11-07T09:10:11.123Z";
+    payload.commitHash = "f".repeat(64);
     if (issue) { payload.result.issues.push(issue); payload.result.counts.bug = 1; }
     const response = await api("/api/sonar-scans", { method: "POST", cookie: adminCookie, json: payload });
     assert.equal(response.status, 201);
-    const { id } = await response.json();
+    const { id, startedAt, commitHash } = await response.json();
+    assert.equal(startedAt, payload.startedAt);
+    assert.equal(commitHash, payload.commitHash);
     const [stored] = await sql`SELECT * FROM sonar_scan_runs WHERE id = ${id}`;
     assert.deepEqual(stored.metrics, payload.result.metrics);
+    assert.equal(new Date(stored.started_at).toISOString(), payload.startedAt);
+    assert.equal(stored.commit_hash, payload.commitHash);
     assert.deepEqual(stored.counts, payload.result.counts);
     const issues = await sql`SELECT * FROM sonar_scan_issues WHERE sonar_scan_run_id = ${id}`;
     assert.equal(issues.length, issue ? 1 : 0);
@@ -423,6 +582,9 @@ test("Sonar API persists metrics and issue details and accepts empty reports", a
   }
 });
 test("Sonar API rejects invalid issue categories, metrics and JSON", async () => {
+  for (const metadata of [{ commitHash: "HEAD" }, { commitHash: 42 }, { startedAt: "yesterday" }]) {
+    assert.equal((await api("/api/sonar-scans", { method: "POST", cookie: adminCookie, json: { ...sonarPayload(), ...metadata } })).status, 400);
+  }
   for (const result of [{ gate: "unknown" }, { rating: "Z" }, { metrics: {} }, { counts: {} },
     { issues: [null] }, { issues: Array(10001).fill({}) }, { issues: [{ id: "i", file: "x", message: "m", rule: "r", type: "other", severity: "major", line: 1, effortMinutes: 0 }] }]) {
     const payload = sonarPayload();

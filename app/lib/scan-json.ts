@@ -1,4 +1,5 @@
 import { isSupportedSourceFile, MAX_ARCHIVE_FILES, MAX_ARCHIVE_UNPACKED_BYTES, MAX_SOURCE_FILE_BYTES, type SourceFile } from "./archive.ts";
+import { parseCommitHash } from "./scan-metadata.ts";
 
 export const MAX_SCAN_JSON_BYTES = 25 * 1024 * 1024;
 
@@ -84,5 +85,5 @@ export function parseScanJson(value: unknown) {
     if (totalBytes > MAX_ARCHIVE_UNPACKED_BYTES) throw new ScanInputError("Исходники занимают больше 20 МБ", 413);
     return { name, code: file.code, size };
   });
-  return { projectName: payload.projectName.trim(), release: payload.release.trim(), files };
+  return { projectName: payload.projectName.trim(), release: payload.release.trim(), commitHash: parseCommitHash(payload.commitHash), files };
 }

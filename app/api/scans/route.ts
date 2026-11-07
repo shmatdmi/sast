@@ -3,8 +3,9 @@ import { scanRuns } from "../../../db/schema";
 import { desc, eq, ilike, or } from "drizzle-orm";
 import { scanFindings } from "../../../db/schema";
 import { requireApiUser } from "../../lib/auth";
+import { parseScanMetadata, ScanMetadataError } from "../../lib/scan-metadata";
 
-type ScanPayload = { projectName?: unknown; release?: unknown; language?: unknown; scannedLines?: unknown; durationMs?: unknown; filesScanned?: unknown; summary?: unknown; findings?: unknown };
+type ScanPayload = { projectName?: unknown; release?: unknown; startedAt?: unknown; commitHash?: unknown; language?: unknown; scannedLines?: unknown; durationMs?: unknown; filesScanned?: unknown; summary?: unknown; findings?: unknown };
 const summaryFields = ["total", "critical", "high", "medium", "low", "info", "score"] as const;
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const RELEASE_PATTERN = /^[A-Za-z]{2,4}-(?:[1-9][0-9]{0,3})$/;
@@ -31,21 +32,25 @@ function parsePayload(value: unknown) {
 }
 
 export async function POST(request: Request) {
+  const startedAt = new Date().toISOString();
   const auth = await requireApiUser(request);
   if ("response" in auth) return auth.response;
   try {
     if (Number(request.headers.get("content-length") ?? 0) > 5_242_880)
       return Response.json({ error: "Payload is too large" }, { status: 413 });
-    const payload = parsePayload(await request.json());
+    const input = await request.json();
+    const payload = parsePayload(input);
     if (!payload) return Response.json({ error: "Invalid scan payload" }, { status: 400 });
+    const metadata = parseScanMetadata(input, startedAt);
     const scan = await getDb().transaction(async (tx) => {
       const [created] = await tx.insert(scanRuns).values({
         projectName: payload.projectName, release: payload.release, status: "completed",
         language: payload.summary.language, scannedLines: payload.summary.scannedLines,
         durationMs: payload.summary.durationMs, filesScanned: payload.summary.filesScanned,
+        startedAt: new Date(metadata.startedAt), commitHash: metadata.commitHash,
         summary: { total: payload.summary.total, critical: payload.summary.critical, high: payload.summary.high,
           medium: payload.summary.medium, low: payload.summary.low, info: payload.summary.info, score: payload.summary.score },
-      }).returning({ id: scanRuns.id, createdAt: scanRuns.createdAt });
+      }).returning({ id: scanRuns.id, createdAt: scanRuns.createdAt, startedAt: scanRuns.startedAt, commitHash: scanRuns.commitHash });
       if (payload.findings.length) await tx.insert(scanFindings).values(payload.findings.map((item) => {
         const finding = item as Record<string, unknown>;
         return {
@@ -62,6 +67,7 @@ export async function POST(request: Request) {
     });
     return Response.json(scan, { status: 201 });
   } catch (error) {
+    if (error instanceof ScanMetadataError) return Response.json({ error: error.message }, { status: 400 });
     if (error instanceof SyntaxError) return Response.json({ error: "Invalid JSON" }, { status: 400 });
     console.error("Failed to save scan", error);
     return Response.json({ error: "Failed to save scan" }, { status: 500 });

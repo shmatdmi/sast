@@ -11,3 +11,12 @@ curl -b cookies.txt \
 	
 curl -c cookies.txt     -H "Content-Type: application/json"     -d '{"username":"admin","password":"test"}'     https://84.54.57.64/api/auth/logi
 curl -b cookies.txt     -F "archive=@./code.zip;type=application/zip"     -F "release=CODE-1"     -F "projectName=My project"     https://84.54.57.64/api/scans/archive
+
+
+рабочий запрос
+curl --request POST \
+  --url https://84.54.57.64/api/scans/archive \
+  --header "Authorization: Bearer QMbVHSntoFj3Rmqf5BoMsCnE5VFgbH0cQISztQnfhrM" \
+  --form 'archive=@C:/Users/User/Downloads/sast-main.zip' \
+  --form 'release=sast-104' \
+  --form 'projectName=test new image'

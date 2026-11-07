@@ -62,7 +62,7 @@ END $$;`;
     assert.equal((await client`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`)[0].count, 2);
 
     const journal = JSON.parse(await readFile("drizzle/meta/_journal.json", "utf8"));
-    for (const entry of journal.entries.filter(entry => entry.idx <= 4)) {
+    for (const entry of journal.entries.filter(entry => entry.idx <= 4 || entry.tag === "0015_scan_metadata")) {
       const sql = await readFile(`drizzle/${entry.tag}.sql`, "utf8");
       await client.begin(async tx => {
         for (const statement of sql.split("--> statement-breakpoint").filter(sql => sql.trim())) await tx.unsafe(statement);

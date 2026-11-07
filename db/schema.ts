@@ -116,6 +116,8 @@ export const scanRuns = pgTable("scan_runs", {
   durationMs: integer("duration_ms").notNull(),
   filesScanned: integer("files_scanned").notNull().default(1),
   summary: jsonb("summary").$type<StoredScanSummary>().notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).defaultNow(),
+  commitHash: text("commit_hash"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   index("scan_runs_created_at_idx").on(table.createdAt),
@@ -153,6 +155,8 @@ export const sonarScanRuns = pgTable("sonar_scan_runs", {
   rating: text("rating").notNull(),
   metrics: jsonb("metrics").$type<StoredSonarMetrics>().notNull(),
   counts: jsonb("counts").$type<StoredSonarCounts>().notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).defaultNow(),
+  commitHash: text("commit_hash"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   index("sonar_scan_runs_created_at_idx").on(table.createdAt),

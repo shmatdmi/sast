@@ -1,8 +1,9 @@
 import { getDb } from "../../db";
 import { scanFindings, scanRuns } from "../../db/schema";
 import type { ScanResult } from "./sast-engine";
+import type { ScanMetadata } from "./scan-metadata";
 
-export async function saveScanResult(projectName: string, release: string, result: ScanResult) {
+export async function saveScanResult(projectName: string, release: string, result: ScanResult, metadata: ScanMetadata) {
   return getDb().transaction(async (tx) => {
     const [scan] = await tx.insert(scanRuns).values({
       projectName,
@@ -13,7 +14,9 @@ export async function saveScanResult(projectName: string, release: string, resul
       durationMs: result.durationMs,
       filesScanned: result.filesScanned ?? 1,
       summary: result.summary,
-    }).returning({ id: scanRuns.id, createdAt: scanRuns.createdAt });
+      startedAt: metadata.startedAt ? new Date(metadata.startedAt) : null,
+      commitHash: metadata.commitHash,
+    }).returning({ id: scanRuns.id, createdAt: scanRuns.createdAt, startedAt: scanRuns.startedAt, commitHash: scanRuns.commitHash });
     if (result.findings.length) {
       await tx.insert(scanFindings).values(result.findings.map((finding) => ({
         scanRunId: scan.id,
