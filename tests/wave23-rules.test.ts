@@ -12,7 +12,7 @@ import { createRuleExtensionSql } from "../scripts/lib/sast-rule-extension.mjs";
 
 const rules = createWave23Rules();
 test("exactly 20000 definitions preserve the complete historical 150036 snapshot", () => {
-  assert.equal(ruleCount, 380000);
+  assert.equal(ruleCount, 200000);
   assert.equal(supportedLanguageCount, 23);
   assert.equal(rules.length, 20000);
   assert.equal(new Set(rules.map(rule => rule.id)).size, 20000);

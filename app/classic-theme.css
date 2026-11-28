@@ -1,10 +1,10 @@
 /* Classic monitoring palette. Layout and component structure live in globals.css. */
 :root {
   color-scheme: light;
-  --ink: #ebeef0; --panel: #fff; --panel-2: #f5f7f8; --panel-3: #e8edf1;
-  --line: #d3d9df; --line-soft: #e5e9ed; --text: #263445; --muted: #627184;
-  --accent: #d40000; --accent-hover: #b50000; --nav: #1f2c3d;
-  --blue: #176da5; --green: #287c37; --red: #c62828; --amber: #965b00;
+  --ink: #edf6ed; --panel: #fff; --panel-2: #f3f9f2; --panel-3: #e4f1e3;
+  --line: #cbdccb; --line-soft: #e0ebe0; --text: #263c2d; --muted: #5b7461;
+  --accent: #397a45; --accent-hover: #2d6438; --nav: #e0f0df;
+  --blue: #306e46; --green: #287c37; --red: #c62828; --amber: #965b00;
   --mint: var(--green); --orange: var(--accent); --orange-2: var(--accent-hover);
 }
 html, body { background: var(--ink); }
@@ -14,23 +14,23 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 input, select, textarea { color: var(--text); background: #fff; border-radius: 2px; }
 input::placeholder, textarea::placeholder { color: #718093; opacity: 1; }
 :where(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
-::selection { color: #16283d; background: #cce5f6; }
+::selection { color: #183b22; background: #c9e8c8; }
 
 /* Navigation */
-.sidebar { width: 220px; background: var(--nav); border: 0; box-shadow: none; color: #fff; }
+.sidebar { width: 220px; background: var(--nav); border-right: 1px solid var(--line); box-shadow: none; color: var(--text); }
 .sidebar .brand { height: 64px; flex-shrink: 0; padding: 0 17px; color: #fff; background: var(--accent); border: 0; }
 .brand { font-size: 15px; letter-spacing: .035em; }
 .sidebar .brand strong { color: #fff; }
 .brand-mark { color: #fff; background: var(--accent); border: 1px solid rgba(255,255,255,.4); border-radius: 2px; }
 .sidebar nav { gap: 2px; padding: 20px 0; }
-.sidebar nav a { height: 44px; padding: 0 18px; color: #c6d2df; border-left: 4px solid transparent; border-radius: 0; font-size: 13px; }
-.sidebar nav a:hover { color: #fff; background: #2b3c51; }
-.sidebar nav a.active { color: #fff; background: #344a64; border-left-color: #ef5350; }
-.sidebar nav a svg, .sidebar nav a.active svg { color: #c6d2df; }
+.sidebar nav a { height: 44px; padding: 0 18px; color: #365e40; border-left: 4px solid transparent; border-radius: 0; font-size: 13px; }
+.sidebar nav a:hover { color: #214a2d; background: #cbe5ca; }
+.sidebar nav a.active { color: #214a2d; background: #c3e1c2; border-left-color: var(--accent); }
+.sidebar nav a svg, .sidebar nav a.active svg { color: #39724a; }
 .sidebar nav b { background: var(--accent); border-radius: 2px; }
-.sidebar-status { margin: auto 16px 0; padding: 16px 0; border-color: #405065; border-bottom: 0; }
+.sidebar-status { margin: auto 16px 0; padding: 16px 0; border-color: #bad5ba; border-bottom: 0; }
 .sidebar-status strong { font-size: 11px; }
-.sidebar-status small, .sidebar-version { color: #b0bfd0; font-size: 10px; }
+.sidebar-status small, .sidebar-version { color: #57775d; font-size: 10px; }
 .sidebar-version { padding: 6px 16px 20px; overflow-wrap: anywhere; }
 .status-dot { background: #79bf76; box-shadow: none; }
 .app-main { width: calc(100% - 220px); margin-left: 220px; }
@@ -195,7 +195,7 @@ footer { flex-wrap: wrap; color: var(--muted); font-size: 10px; }footer p, .foot
   .sidebar { width: 100%; height: calc(62px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--nav); box-shadow: none; }
   .sidebar nav { grid-template-columns: repeat(auto-fit,minmax(0,1fr)); gap: 0; padding: 0; }
   .sidebar nav a { min-width: 0; height: 62px; padding: 9px 1px; gap: 5px; font-size: 8px; border: 0; border-top: 3px solid transparent; }
-  .sidebar nav a.active { border: 0; border-top: 3px solid #ef5350; }
+  .sidebar nav a.active { border: 0; border-top: 3px solid var(--accent); }
   .app-main { width: 100%; margin: 0 0 calc(62px + env(safe-area-inset-bottom)); }
   .topbar { min-height: 58px; padding: 8px 10px; gap: 8px; }.breadcrumbs { font-size: 10px; }.topbar-actions { display: flex; gap: 5px; }.topbar-button { padding: 5px 6px; font-size: 10px; }
   .dashboard-content { padding: 20px 10px 0; }.page-heading { align-items: flex-start; gap: 16px; }

@@ -22,7 +22,7 @@ test("PostgreSQL migration, exact catalog round-trip, repeat import and rollback
   try {
     await migrate(drizzle(client), { migrationsFolder: "./drizzle" });
     const first = await readSnapshot(snapshot.contentHash);
-    assert.equal(first.length, 380000);
+    assert.equal(first.length, 200000);
     const sourceRules = getStaticRules();
     for (const [position, stored] of first.entries()) {
       const expected = snapshot.entries[position];
@@ -41,7 +41,7 @@ test("PostgreSQL migration, exact catalog round-trip, repeat import and rollback
       (SELECT count(*)::int FROM sast_rules.rule_versions) AS versions,
       (SELECT count(*)::int FROM sast_rules.rulesets) AS sets,
       (SELECT count(*)::int FROM sast_rules.ruleset_items) AS items`;
-    assert.deepEqual(counts, { rules: 380000, versions: 380000, sets: 10, items: 1188108 });
+    assert.deepEqual(counts, { rules: 200000, versions: 200000, sets: 9, items: 768072 });
     const [historical] = await client`SELECT rule_count FROM sast_rules.rulesets WHERE name = 'builtin-1000-5837bdc59459'`;
     assert.equal(historical.rule_count, 1000, "original snapshot is preserved");
 

@@ -33,7 +33,7 @@ test("coverage has twenty real analysis groups with upload and selector support"
 
 test("appends 36 rules while preserving the 150000-rule catalog fingerprint", () => {
   assert.equal(rules.length, 36);
-  assert.equal(ruleCount, 380000);
+  assert.equal(ruleCount, 200000);
   assert.deepEqual(new Set(fixtures.map((fixture) => fixture.id)), new Set(rules.map((rule) => rule.id)));
   const catalog = getStaticRules();
   const parent = createRuleSnapshot(catalog.slice(0, 150000));

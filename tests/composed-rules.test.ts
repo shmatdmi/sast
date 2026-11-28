@@ -10,7 +10,7 @@ import { zipSync, strToU8 } from "fflate";
 
 test("70000 unique rules preserve the complete historical 20000 snapshot", () => {
   const rules = getStaticRules();
-  assert.equal(ruleCount, 380000);
+  assert.equal(ruleCount, 200000);
   assert.equal(createComposedRules().length, 50000);
   assert.equal(new Set(rules.map(r => r.id)).size, ruleCount);
   assert.equal(new Set(rules.map(r => `${r.languages}:${r.pattern}`)).size, ruleCount);

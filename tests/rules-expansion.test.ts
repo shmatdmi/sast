@@ -242,7 +242,7 @@ const cases = Object.entries(examples).flatMap(([prefix, pairs]) => pairs.map(([
 test("expansion adds 200 unique rules with independent fixtures and complete metadata", () => {
   const pack = createExpansionRules(["unknown"]);
   assert.equal(pack.length, 200);
-  assert.equal(ruleCount, 380000);
+  assert.equal(ruleCount, 200000);
   assert.equal(new Set(staticRuleIds).size, ruleCount);
   assert.deepEqual(cases.map(({ id }) => id).sort(), pack.map((rule) => rule.id).sort());
   assert.equal(new Set(pack.map((rule) => `${rule.languages.join(',')}:${rule.pattern}`)).size, 200);

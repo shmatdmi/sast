@@ -11,7 +11,7 @@ import { extractZip } from "../app/lib/archive.ts";
 
 test("150000 distinct definitions preserve the entire historical 70000 snapshot", () => {
   const rules=getStaticRules();
-  assert.equal(ruleCount, 380000);
+  assert.equal(ruleCount, 200000);
   assert.equal(createExpressionRules().length,80000);
   assert.equal(new Set(rules.map(r=>r.id)).size,ruleCount);
   assert.equal(new Set(rules.map(r=>`${r.languages}:${r.pattern}`)).size,ruleCount);

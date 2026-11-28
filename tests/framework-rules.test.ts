@@ -55,7 +55,7 @@ const fixtures = [
 
 test("20000 distinct definitions, full metadata and unchanged historical 5000 snapshot", () => {
   const rules = getStaticRules();
-  assert.equal(ruleCount, 380000);
+  assert.equal(ruleCount, 200000);
   assert.equal(createFrameworkRules().length, 15000);
   assert.equal(new Set(rules.map(r => r.id)).size, ruleCount);
   assert.equal(new Set(rules.map(r => `${r.languages}:${r.pattern}`)).size, ruleCount);

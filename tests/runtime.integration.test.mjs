@@ -96,7 +96,7 @@ END $$;`;
     assert.equal(page.status, 200);
     const html = await page.text();
     assert.ok(html.includes(status.version));
-    assert.match(html, /380000/);
+    assert.match(html, /200000/);
     const asset = html.match(/(?:src|href)="([^" ]+\.(?:css|js))"/);
     assert.ok(asset);
     assert.equal((await fetch(new URL(asset[1], origin))).status, 200, asset[1]);
@@ -130,7 +130,7 @@ END $$;`;
       assert.ok(checked.filesScanned > 0);
       console.log(`Supplied archive verified over HTTP: ${checked.filesScanned} files, ${checked.skippedFiles} skipped, status 201.`);
     }
-    console.log(`Minimal runtime verified: version ${status.version}, 380000 rules, database connected.`);
+    console.log(`Minimal runtime verified: version ${status.version}, 200000 rules, database connected.`);
   } finally {
     if (server && server.exitCode === null) {
       const stopped = new Promise(resolveStop => server.once("close", resolveStop));

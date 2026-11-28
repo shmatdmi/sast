@@ -6,6 +6,8 @@ import { pipeline } from "node:stream/promises";
 import test from "node:test";
 import postgres from "postgres";
 import { getStaticRules } from "../app/lib/sast-engine.ts";
+import { createTransformRules } from "../app/lib/sast-rules-transforms.ts";
+import { createTransformExpressionRules } from "../app/lib/sast-rules-transform-expressions.ts";
 import { createRuleSnapshot } from "../scripts/lib/sast-rule-seed.mjs";
 import { createRuleExtensionSql } from "../scripts/lib/sast-rule-extension.mjs";
 
@@ -14,7 +16,8 @@ test("transform-expression migration reuses 240036 parent rules, is repeatable a
   assert.ok(["localhost", "127.0.0.1"].includes(url.hostname));
   assert.equal(url.pathname, "/sast_test");
   const client = postgres(url.toString(), { max: 1, onnotice: () => {} });
-  const source = getStaticRules();
+  const transforms = createTransformRules();
+  const source = [...getStaticRules().slice(0, 170036), ...transforms, ...createTransformExpressionRules(transforms)];
   const snapshot = createRuleSnapshot(source);
   const base = createRuleSnapshot(source.slice(0, 240036));
   const migration = readFileSync("drizzle/0014_transform_expressions_catalog_380000.sql", "utf8");

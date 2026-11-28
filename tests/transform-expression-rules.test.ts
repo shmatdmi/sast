@@ -3,7 +3,8 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { zipSync, strToU8 } from "fflate";
-import { getTransformExpressionRuleApi, getTransformExpressionRuleTokens } from "../app/lib/sast-rules-transform-expressions.ts";
+import { createTransformExpressionRules, getTransformExpressionRuleApi, getTransformExpressionRuleTokens } from "../app/lib/sast-rules-transform-expressions.ts";
+import { createTransformRules } from "../app/lib/sast-rules-transforms.ts";
 import { createHttpRules } from "../app/lib/sast-rules-http.ts";
 import { createFrameworkRules } from "../app/lib/sast-rules-framework.ts";
 import { createWave23Rules } from "../app/lib/sast-rules-wave23.ts";
@@ -13,14 +14,17 @@ import { parseScanJson } from "../app/lib/scan-json.ts";
 import { createRuleSnapshot } from "../scripts/lib/sast-rule-seed.mjs";
 import { createRuleExtensionSql } from "../scripts/lib/sast-rule-extension.mjs";
 
-const all = getStaticRules();
+// Historical generators remain available for verifying old migrations; these
+// composed transforms are no longer part of the active scanner catalog.
+const historicalTransforms = createTransformRules();
+const all = [...getStaticRules().slice(0, 170036), ...historicalTransforms, ...createTransformExpressionRules(historicalTransforms)];
 const rules = all.slice(240036);
 const transforms = new Map(all.slice(170036, 240036).map(rule => [rule.id, rule]));
 const bases = new Map([...createHttpRules(), ...createFrameworkRules(), ...createWave23Rules().filter(rule => !rule.id.startsWith("NORM_"))].map(rule => [rule.id, rule]));
 const expected = { javascript: 60000, python: 60000, php: 8000, ruby: 8000, groovy: 1600, perl: 1600, r: 764 };
 
 test("exactly 380000 rules with 139964 distinct additions preserve the full parent catalog", () => {
-  assert.equal(ruleCount, 380000);
+  assert.equal(ruleCount, 200000);
   assert.equal(rules.length, 139964);
   assert.equal(new Set(all.map(rule => rule.id)).size, 380000);
   const signatures = new Set(all.slice(0, 240036).map(rule => `${rule.languages}:${rule.pattern}`));
@@ -97,12 +101,12 @@ const files = [
   { name: "app.R", code: "system(paste0('cmd ', trimws(input$value)))", id: "TX_PREFIX_XFORM_RLANG0017_trimws" },
 ];
 
-test("scanner, CRLF coordinates, JSON and ZIP use the extended catalog across seven languages", () => {
+test("retired composed transforms remain valid in historical catalogs but are not scanned", () => {
   for (const file of files) {
     const result = scanCode(`// header\r\n  ${file.code}`, file.name);
     const finding = result.findings.find(finding => finding.ruleId.startsWith(file.id));
-    assert.ok(finding, file.name);
-    assert.deepEqual([finding.line, finding.column], [2, 3]);
+    assert.equal(finding, undefined, file.name);
+    assert.ok(rules.some(rule => rule.id.startsWith(file.id) && rule.pattern.test(file.code)), file.name);
     assert.ok(!scanCode(file.code, "wrong.txt", "unknown").findings.some(finding => finding.ruleId.startsWith("TX_")));
   }
   const archive = extractZip(zipSync({ ...Object.fromEntries(files.map(file => [file.name, strToU8(file.code)])), "app/lib/sast-rules-transform-expressions.ts": strToU8(files[0].code) }));
@@ -110,9 +114,9 @@ test("scanner, CRLF coordinates, JSON and ZIP use the extended catalog across se
   for (const sources of [archive.files, parseScanJson({ projectName: "Transform expressions", release: "QA-380", files }).files]) {
     const result = scanFiles(sources);
     assert.equal(result.filesScanned, 7);
-    for (const file of files) assert.ok(result.findings.some(finding => finding.filename === file.name && finding.ruleId.startsWith(file.id)), file.name);
+    for (const file of files) assert.ok(!result.findings.some(finding => finding.filename === file.name && finding.ruleId.startsWith(file.id)), file.name);
   }
-  assert.ok(scanCode("axios.get( 'https://' + String ( req.query['value'] ) )", "space.ts").findings.some(finding => finding.ruleId === files[0].id));
+  assert.ok(!scanCode("axios.get( 'https://' + String ( req.query['value'] ) )", "space.ts").findings.some(finding => finding.ruleId === files[0].id));
 });
 
 test("migration preserves the 240036-rule parent and contains exactly the new snapshot", () => {

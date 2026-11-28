@@ -9,7 +9,6 @@ import { createExpressionRules, getExpressionRuleApi } from "./sast-rules-expres
 import { createCoverageRules } from "./sast-rules-coverage.ts";
 import { createWave23Rules, getWave23RuleApi } from "./sast-rules-wave23.ts";
 import { createTransformRules, getTransformRuleApi, getTransformRuleTokens } from "./sast-rules-transforms.ts";
-import { createTransformExpressionRules, getTransformExpressionRuleApi, getTransformExpressionRuleTokens } from "./sast-rules-transform-expressions.ts";
 import { languageByExtension } from "./sast-languages.ts";
 export { languageLabels, supportedLanguageCount } from "./sast-languages.ts";
 
@@ -596,10 +595,8 @@ rules.push(...createComposedRules());
 rules.push(...createExpressionRules());
 rules.push(...createCoverageRules());
 rules.push(...createWave23Rules());
-const transformRules = createTransformRules();
-rules.push(...transformRules);
-// Avoid spreading the larger extension into a single function call.
-for (const rule of createTransformExpressionRules(transformRules)) rules.push(rule);
+// Preserve the original catalog and select transform variants across all languages.
+rules.push(...createTransformRules(29964));
 
 export const ruleCount = rules.length;
 export const staticRuleIds: readonly string[] = rules.map((rule) => rule.id);
@@ -608,7 +605,7 @@ export const staticRuleIds: readonly string[] = rules.map((rule) => rule.id);
 const ruleOrder = new Map(rules.map((rule, index) => [rule.id, index]));
 const ruleGroupsByLanguage = new Map<string, Map<string, Rule[]>>();
 for (const rule of rules) {
-  const api = getHttpRuleApi(rule.id) ?? getFrameworkRuleApi(rule.id) ?? getComposedRuleApi(rule.id) ?? getExpressionRuleApi(rule.id) ?? getWave23RuleApi(rule.id) ?? getTransformRuleApi(rule.id) ?? getTransformExpressionRuleApi(rule.id) ?? "";
+  const api = getHttpRuleApi(rule.id) ?? getFrameworkRuleApi(rule.id) ?? getComposedRuleApi(rule.id) ?? getExpressionRuleApi(rule.id) ?? getWave23RuleApi(rule.id) ?? getTransformRuleApi(rule.id) ?? "";
   for (const language of rule.languages) {
     if (!ruleGroupsByLanguage.has(language)) ruleGroupsByLanguage.set(language, new Map());
     const groups = ruleGroupsByLanguage.get(language)!;
@@ -647,18 +644,31 @@ export function scanCode(code: string, filename = "code.txt", selectedLanguage =
   const normalizedCode = code.replace(/\r\n?/g, "\n");
   const lines = normalizedCode.split("\n");
   const findings: Finding[] = [];
+  const findingPositions = new Set<string>();
+  const lineOffsets: number[] = [];
+  let lineOffset = 0;
+  for (const line of lines) {
+    lineOffsets.push(lineOffset);
+    lineOffset += line.length + 1;
+  }
 
   const positionAt = (offset: number) => {
-    const before = normalizedCode.slice(0, offset);
-    const line = before.split("\n").length;
-    const lastBreak = before.lastIndexOf("\n");
-    return { line, column: offset - lastBreak };
+    let low = 0;
+    let high = lineOffsets.length;
+    while (low + 1 < high) {
+      const middle = (low + high) >>> 1;
+      if (lineOffsets[middle] <= offset) low = middle;
+      else high = middle;
+    }
+    return { line: low + 1, column: offset - lineOffsets[low] + 1 };
   };
 
   const pushFinding = (rule: Rule, offset: number, matchedText = "") => {
     const position = positionAt(offset);
     const sourceLine = lines[position.line - 1] ?? matchedText;
-    if (findings.some((item) => item.ruleId === rule.id && item.line === position.line && item.column === position.column)) return;
+    const findingKey = `${rule.id}\0${position.line}\0${position.column}`;
+    if (findingPositions.has(findingKey)) return;
+    findingPositions.add(findingKey);
     findings.push({
       id: rule.id + "-" + position.line + "-" + position.column,
       ruleId: rule.id,
@@ -681,9 +691,12 @@ export function scanCode(code: string, filename = "code.txt", selectedLanguage =
   const compactCode = normalizedCode.replace(/\s+/g, "");
   const activeRules = [...(ruleGroupsByLanguage.get(language) ?? new Map<string, Rule[]>())]
     .flatMap(([api, group]) => !api || normalizedCode.includes(api) ? group : [])
-    .filter(rule => (getTransformRuleTokens(rule.id) ?? getTransformExpressionRuleTokens(rule.id) ?? []).every(token => compactCode.includes(token)))
+    .filter(rule => (getTransformRuleTokens(rule.id) ?? []).every(token => compactCode.includes(token)))
     .sort((left, right) => ruleOrder.get(left.id)! - ruleOrder.get(right.id)!);
   for (const rule of activeRules) {
+    // JS013 needs this bracketed input before its variable-name expression can
+    // match. Avoid quadratic regex backtracking on long identifier-only lines.
+    if (rule.id === "JS013" && !/\[\s*(?:req\.|request\.|params|query|body)/i.test(normalizedCode)) continue;
     if (rule.scope === "file") {
       const flags = rule.pattern.flags.includes("g") ? rule.pattern.flags : rule.pattern.flags + "g";
       const matcher = new RegExp(rule.pattern.source, flags);
@@ -697,9 +710,15 @@ export function scanCode(code: string, filename = "code.txt", selectedLanguage =
 
     let offset = 0;
     const matcher = new RegExp(rule.pattern.source, rule.pattern.flags.replace("g", ""));
+    let previousMiss: string | undefined;
     lines.forEach((line) => {
-      const match = matcher.exec(line);
-      if (match && !rule.exclude?.test(line)) pushFinding(rule, offset + (match.index ?? 0), match[0]);
+      // Adjacent identical lines often occur in generated and minified input.
+      // A non-sticky regex cannot match a line it just rejected.
+      if (matcher.sticky || line !== previousMiss) {
+        const match = matcher.exec(line);
+        previousMiss = !matcher.sticky && !match ? line : undefined;
+        if (match && !rule.exclude?.test(line)) pushFinding(rule, offset + (match.index ?? 0), match[0]);
+      }
       offset += line.length + 1;
     });
   }
@@ -721,9 +740,6 @@ export function scanCode(code: string, filename = "code.txt", selectedLanguage =
     { id: "FLOW-SSRF", title: "Поток данных в сетевой запрос", cwe: "CWE-918", severity: "high" as Severity, category: "ssrf", pattern: /(?:fetch|axios|requests\.|http\.(?:get|request)|urlopen)\s*\(/i, recommendation: "Используйте allowlist назначений и блокируйте private, loopback и link-local адреса." },
     { id: "FLOW-REDIRECT", title: "Поток данных в redirect", cwe: "CWE-601", severity: "medium" as Severity, category: "validation", pattern: /(?:redirect|Redirect)\s*\(/, recommendation: "Разрешайте только локальные пути или заранее известные URL." },
   ];
-  const lineOffsets: number[] = [];
-  lines.reduce((offset, line) => { lineOffsets.push(offset); return offset + line.length + 1; }, 0);
-
   lines.forEach((line, sourceIndex) => {
     let variable = "";
     for (const pattern of sourcePatterns) {

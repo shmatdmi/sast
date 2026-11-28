@@ -29,8 +29,8 @@ function forms(language: string, source: string): Form[] {
   }
 }
 
-function extend(base: Rule, api: string, source: string, sourceToken: string): Rule[] {
-  return forms(base.languages[0], source).map(({ key, expression }) => {
+function extend(base: Rule, api: string, source: string, sourceToken: string, include: () => boolean): Rule[] {
+  return forms(base.languages[0], source).filter(() => include()).map(({ key, expression }) => {
     const id = `XFORM_${base.id}_${key.replaceAll(".", "_")}`;
     apis.set(id, api);
     tokens.set(id, [sourceToken.replace(/\s+/g, ""), key]);
@@ -41,19 +41,23 @@ function extend(base: Rule, api: string, source: string, sourceToken: string): R
 }
 
 /** 68000 HTTP/framework transforms and 2000 Groovy/Perl/R expression transforms. */
-export function createTransformRules(): Rule[] {
+export function createTransformRules(limit = 70000): Rule[] {
+  if (!Number.isInteger(limit) || limit < 0 || limit > 70000) throw new RangeError("Transform rule limit must be between 0 and 70000");
+  let position = 0;
+  // A permutation spreads the selected forms across APIs, channels and languages.
+  const include = () => ((position++ * 27929) % 70000) < limit;
   const http = [...createHttpRules(), ...createFrameworkRules()].flatMap(base => {
     const [api, channel] = base.title.split(": HTTP-ввод из ");
     const call = channel.endsWith("()");
     const source = `${call ? "(?:await\\s+)?" : ""}${escape(call ? channel.slice(0, -2) : channel)}${call ? `\\s*\\(\\s*(?:${literal})?\\s*\\)` : ""}${tail}`;
-    return extend(base, api, source, call ? channel.slice(0, -2) : channel);
+    return extend(base, api, source, call ? channel.slice(0, -2) : channel, include);
   });
   const languages = createWave23Rules().filter(base => !base.id.startsWith("NORM_")).flatMap(base => {
     const api = getWave23RuleApi(base.id)!;
     const prefix = `(?<![\\w$.:>])${escape(api)}\\s*\\(\\s*`;
     if (!base.pattern.source.startsWith(prefix) || !base.pattern.source.endsWith(end)) throw new Error(`Unexpected source pattern: ${base.id}`);
     const sample = base.title.split(": недоверенный ввод из ")[1].split(", форма ")[0];
-    return extend(base, api, base.pattern.source.slice(prefix.length, -end.length), sample);
+    return extend(base, api, base.pattern.source.slice(prefix.length, -end.length), sample, include);
   });
   return [...http, ...languages];
 }

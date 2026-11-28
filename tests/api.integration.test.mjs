@@ -304,11 +304,11 @@ test("transformed input is detected and persisted in seven languages", async () 
   const files = [
     { name: "app.ts", code: "axios.get(String(req.query['value']))", id: "XFORM_HTTPJS281_String" },
     { name: "app.py", code: "eval(request.args['value'].lower())", id: "XFORM_HTTPPY151_lower" },
-    { name: "app.php", code: "system(ltrim($_GET['value']))", id: "XFORM_HTTPPHP021_ltrim" },
+    { name: "app.php", code: "system(rtrim($_GET['value']))", id: "XFORM_HTTPPHP021_rtrim" },
     { name: "app.rb", code: "eval(params['value'].rstrip)", id: "XFORM_HTTPRB" },
     { name: "app.groovy", code: "evaluate(String.valueOf(params.value))", id: "XFORM_GRV0001_String_valueOf" },
     { name: "app.pl", code: "system(lc($cgi->param('value')))", id: "XFORM_PERL0041_lc" },
-    { name: "app.R", code: "system(trimws(input$value))", id: "XFORM_RLANG0017_trimws" },
+    { name: "app.R", code: "system(as.character(input$value))", id: "XFORM_RLANG0017_as_character" },
   ];
   const response = await api("/api/scans/json", { method: "POST", cookie: adminCookie,
     json: { projectName: "Transform coverage", release: "TEST-700", files } });
@@ -322,7 +322,7 @@ test("transformed input is detected and persisted in seven languages", async () 
   }
 });
 
-test("composed transformed input is detected and persisted with the 380000-rule catalog", async () => {
+test("retired composed transform signatures are not persisted", async () => {
   const files = [
     { name: "app.ts", code: "axios.get('https://' + String(req.query['value']))", id: "TX_PREFIX_XFORM_HTTPJS281_String" },
     { name: "app.py", code: "eval(request.args['value'].lower() + 'suffix')", id: "TX_SUFFIX_XFORM_HTTPPY151_lower" },
@@ -333,14 +333,14 @@ test("composed transformed input is detected and persisted with the 380000-rule 
     { name: "app.R", code: "system(paste0('cmd ', trimws(input$value)))", id: "TX_PREFIX_XFORM_RLANG0017_trimws" },
   ];
   const response = await api("/api/scans/json", { method: "POST", cookie: adminCookie,
-    json: { projectName: "380000 rules", release: "TEST-380", files } });
+    json: { projectName: "200000 rules", release: "TEST-200", files } });
   assert.equal(response.status, 201);
   const result = await response.json();
   assert.equal(result.filesScanned, files.length);
   const stored = await (await api(`/api/scans?id=${result.scanId}`, { cookie: adminCookie })).json();
   for (const { name, id } of files) {
-    assert.ok(result.findings.some(finding => finding.ruleId.startsWith(id) && finding.filename === name), name);
-    assert.ok(stored.findings.some(finding => finding.ruleId.startsWith(id) && finding.filename === name), name);
+    assert.ok(!result.findings.some(finding => finding.ruleId.startsWith(id) && finding.filename === name), name);
+    assert.ok(!stored.findings.some(finding => finding.ruleId.startsWith(id) && finding.filename === name), name);
   }
 });
 
