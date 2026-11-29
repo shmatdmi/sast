@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 import { randomUUID, createHash } from "node:crypto";
 import postgres from "postgres";
 import { zipSync, strToU8 } from "fflate";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 if (!process.env.API_TEST_DATABASE_URL || process.env.DATABASE_URL !== process.env.API_TEST_DATABASE_URL) {
   throw new Error("Run npm run test:integration to provision the isolated test database");
@@ -159,6 +161,53 @@ test("Bearer tokens authorize JSON, ZIP, saved SAST, Sonar Lite and history requ
   form.set("archive", new File([zipSync({ "main.js": strToU8("const value = 1;") })], "project.zip", { type: "application/zip" }));
   form.set("release", "API-2");
   assert.equal((await api("/api/scans/archive", { method: "POST", token, body: form })).status, 201);
+});
+
+test("MCP uses Bearer authentication and runs real scans through the SDK client", async () => {
+  const user = await account();
+  const token = user.cookie.split("=")[1];
+  const envelope = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+  assert.equal((await api("/api/mcp", { method: "POST", cookie: user.cookie, json: envelope })).status, 401);
+  assert.equal((await api("/api/mcp", { method: "POST", token: "invalid", json: envelope })).status, 401);
+  assert.equal((await api("/api/mcp", { method: "POST", token, headers: { origin: "https://attacker.example" }, json: envelope })).status, 403);
+  assert.equal((await api("/api/mcp", { token, headers: { accept: "text/event-stream" } })).status, 405);
+  assert.equal((await api("/api/mcp", { method: "DELETE", token })).status, 405);
+
+  const guide = await api("/instructions", { cookie: user.cookie, headers: { accept: "text/html" } });
+  assert.equal(guide.status, 200);
+  assert.match(await guide.text(), /Подключите AI-ассистента/);
+
+  const transport = new StreamableHTTPClientTransport(new URL(`${origin}/api/mcp`), {
+    requestInit: { headers: { authorization: `Bearer ${token}` } },
+    fetch: (input, init) => worker.fetch(new Request(input, init),
+      { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } },
+      { waitUntil() {}, passThroughOnException() {} }),
+  });
+  const client = new Client({ name: "codesentry-integration", version: "1.0.0" });
+  try {
+    await client.connect(transport);
+    assert.equal(client.getServerVersion().version, version);
+    assert.deepEqual((await client.listTools()).tools.map(tool => tool.name).sort(), ["get_scan", "list_scans", "scan_sources"]);
+    const response = await client.callTool({ name: "scan_sources", arguments: {
+      projectName: "MCP project", release: "MCP-1", files: [{ name: "app.js", code: "eval(input)" }],
+    } });
+    assert.notEqual(response.isError, true);
+    const scan = JSON.parse(response.content[0].text);
+    assert.ok(scan.scanId);
+    assert.ok(scan.summary.total > 0);
+    const list = await client.callTool({ name: "list_scans", arguments: { query: "MCP project" } });
+    assert.ok(JSON.parse(list.content[0].text).some(item => item.id === scan.scanId));
+    const detail = await client.callTool({ name: "get_scan", arguments: { scanId: scan.scanId } });
+    assert.equal(JSON.parse(detail.content[0].text).id, scan.scanId);
+    const invalid = await client.callTool({ name: "scan_sources", arguments: {
+      projectName: "MCP project", release: "INVALID", files: [{ name: "app.js", code: "1" }],
+    } });
+    assert.equal(invalid.isError, true);
+  } finally {
+    await client.close();
+  }
+  await sql`UPDATE user_sessions SET expires_at = now() - interval '1 minute' WHERE user_id = ${user.id}`;
+  assert.equal((await api("/api/mcp", { method: "POST", token, json: envelope })).status, 401);
 });
 
 test("Bearer authentication preserves role restrictions and takes precedence over a cookie", async () => {

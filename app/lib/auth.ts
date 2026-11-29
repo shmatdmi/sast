@@ -32,6 +32,6 @@ export async function getUserFromCookie(cookieHeader: string | null): Promise<Au
 export async function revokeSession(token: string) {
   await getDb().delete(userSessions).where(eq(userSessions.tokenHash, tokenHash(token)));
 }
-export async function requireApiUser(request: Request, admin = false) { const user = await getUserFromSessionToken(getRequestSessionToken(request)); if (!user) return { response: Response.json({ error: "Требуется авторизация" }, { status: 401, headers: { "www-authenticate": "Bearer" } }) } as const; if (admin && user.role !== "admin") return { response: Response.json({ error: "Недостаточно прав" }, { status: 403 }) } as const; return { user } as const; }
+export async function requireApiUser(request: Request, admin = false): Promise<{ response: Response } | { user: AuthUser }> { const user = await getUserFromSessionToken(getRequestSessionToken(request)); if (!user) return { response: Response.json({ error: "Требуется авторизация" }, { status: 401, headers: { "www-authenticate": "Bearer" } }) }; if (admin && user.role !== "admin") return { response: Response.json({ error: "Недостаточно прав" }, { status: 403 }) }; return { user }; }
 export function sessionCookie(token: string, expiresAt: Date) { return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Expires=${expiresAt.toUTCString()}${process.env.AUTH_COOKIE_SECURE === "true" ? "; Secure" : ""}`; }
 export function expiredSessionCookie() { return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`; }

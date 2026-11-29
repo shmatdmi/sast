@@ -210,3 +210,43 @@ footer { flex-wrap: wrap; color: var(--muted); font-size: 10px; }footer p, .foot
   .login-card { padding: 26px; }.login-brand { margin: -26px -26px 26px; }
   footer { gap: 8px 14px; padding: 15px 0; }footer p { width: 100%; overflow-wrap: anywhere; }footer > span:nth-child(2) { margin-left: 0; }
 }
+
+/* API and MCP guide */
+.instructions-entry { margin: 18px 0 0; color: var(--muted); font-size: 12px; }
+.instructions-entry a, .guide-content a, .guide-note a { color: #287146; font-weight: 600; }
+.guide-back { padding: 7px 10px; color: #365e40; border: 1px solid #b7cbbb; border-radius: 3px; font-size: 11px; text-decoration: none; }
+.guide-back:hover { background: #edf6ed; }
+.guide-page { max-width: 1540px; }
+.guide-heading { padding: 5px 0 24px; }
+.guide-heading h1 { margin: 9px 0; font-size: clamp(26px, 3vw, 36px); font-weight: 500; letter-spacing: -.035em; }
+.guide-heading p { max-width: 680px; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.guide-toc { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px; background: #fff; border: 1px solid var(--line); }
+.guide-toc a { padding: 7px 10px; color: #365e40; background: #f1f7f1; border-radius: 3px; font-size: 12px; text-decoration: none; }
+.guide-toc a:hover { background: #dceedd; }
+.guide-layout { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 20px; align-items: start; margin: 20px 0 30px; }
+.guide-content { display: grid; gap: 14px; min-width: 0; }
+.guide-section { scroll-margin-top: 80px; padding: 24px 26px; background: #fff; border: 1px solid var(--line); }
+.guide-step { color: #4d8860; font: 600 10px/1.4 var(--font-geist-mono), monospace; letter-spacing: .06em; }
+.guide-section h2 { margin: 8px 0 12px; font-size: 21px; font-weight: 500; }
+.guide-section h3 { margin: 24px 0 8px; font-size: 15px; }
+.guide-section p, .guide-section li { color: #526579; font-size: 13px; line-height: 1.75; }
+.guide-section p { margin: 10px 0; }
+.guide-section ul { padding-left: 20px; }
+.guide-section li + li { margin-top: 7px; }
+.guide-section p code, .guide-section li code, .guide-tools code { color: #245d3c; background: #eff6f0; padding: 2px 4px; border-radius: 2px; font-size: .92em; overflow-wrap: anywhere; }
+.guide-code { margin: 16px 0; overflow: hidden; background: #17232b; border: 1px solid #243b42; border-radius: 4px; }
+.guide-code-bar { display: flex; justify-content: space-between; align-items: center; padding: 8px 13px; color: #a9bdb8; background: #1f3036; font: 11px/1.2 var(--font-geist-mono), monospace; }
+.guide-code-bar button { display: flex; align-items: center; gap: 6px; padding: 5px 7px; color: #dceae1; background: transparent; border: 0; cursor: pointer; font: 11px/1.2 Arial, sans-serif; }
+.guide-code-bar button:hover { color: #fff; }
+.guide-code pre { margin: 0; padding: 16px; overflow-x: auto; color: #e4efe8; font: 12px/1.7 var(--font-geist-mono), monospace; tab-size: 2; }
+.guide-copy-status { display: block; color: #dceae1; font-size: 11px; }
+.guide-copy-status:not(:empty) { padding: 0 16px 10px; }
+.guide-tools { display: grid; gap: 0; margin: 18px 0; border: 1px solid #dbe8dc; }
+.guide-tools > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 12px; padding: 12px; font-size: 12px; }
+.guide-tools > div + div { border-top: 1px solid #dbe8dc; }
+.guide-tools code { width: fit-content; }
+.guide-tools span { color: #526579; line-height: 1.6; }
+.guide-note { position: sticky; top: 84px; display: grid; gap: 10px; padding: 20px; color: #315c3a; background: #eef7ed; border: 1px solid #d0e5cf; }
+.guide-note strong { font-size: 13px; }.guide-note p { margin: 0; color: #5c7963; font-size: 12px; line-height: 1.7; }.guide-note a { font-size: 11px; }
+@media(max-width:1050px) { .guide-layout { grid-template-columns: 1fr; }.guide-note { position: static; } }
+@media(max-width:580px) { .guide-heading p { font-size: 13px; }.guide-section { padding: 20px 16px; }.guide-toc { padding: 10px; }.guide-toc a { font-size: 11px; }.guide-tools > div { grid-template-columns: 1fr; gap: 4px; }.guide-back { font-size: 10px; } }

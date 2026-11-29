@@ -91,6 +91,7 @@ END $$;`;
     assert.equal(status.database, "connected");
     const login = await fetch(`${origin}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "runtime-admin", password: "runtime-test-password" }) });
     assert.equal(login.status, 200);
+    const { access_token: accessToken } = await login.clone().json();
     const cookie = login.headers.get("set-cookie").split(";")[0];
     const page = await fetch(origin, { headers: { cookie } });
     assert.equal(page.status, 200);
@@ -100,10 +101,30 @@ END $$;`;
     const asset = html.match(/(?:src|href)="([^" ]+\.(?:css|js))"/);
     assert.ok(asset);
     assert.equal((await fetch(new URL(asset[1], origin))).status, 200, asset[1]);
-    const scan = await fetch(`${origin}/api/scans/json`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ projectName: "Minimal runtime", release: "TEST-380", files: [{ name: "app.php", code: "system('cmd ' . ltrim($_GET['value']))" }] }) });
+    const instructions = await fetch(`${origin}/instructions`, { headers: { cookie } });
+    assert.equal(instructions.status, 200);
+    assert.match(await instructions.text(), /Подключите AI-ассистента/);
+    const mcp = payload => fetch(`${origin}/api/mcp`, { method: "POST", headers: {
+      authorization: `Bearer ${accessToken}`, "content-type": "application/json", accept: "application/json, text/event-stream",
+    }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...payload }) });
+    assert.equal((await fetch(`${origin}/api/mcp`, { headers: { authorization: `Bearer ${accessToken}`, accept: "text/event-stream" } })).status, 405);
+    assert.equal((await fetch(`${origin}/api/mcp`, { method: "DELETE", headers: { authorization: `Bearer ${accessToken}` } })).status, 405);
+    const initialized = await mcp({ method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "runtime-test", version: "1.0.0" } } });
+    assert.equal(initialized.status, 200);
+    assert.equal(initialized.headers.get("cache-control"), "no-store");
+    assert.equal((await initialized.json()).result.serverInfo.version, status.version);
+    const mcpTools = await mcp({ method: "tools/list" });
+    assert.deepEqual((await mcpTools.json()).result.tools.map(tool => tool.name).sort(), ["get_scan", "list_scans", "scan_sources"]);
+    const mcpScan = await mcp({ method: "tools/call", params: { name: "scan_sources", arguments: {
+      projectName: "Runtime MCP", release: "MCP-1", files: [{ name: "app.js", code: "eval(input)" }],
+    } } });
+    const mcpResult = (await mcpScan.json()).result;
+    assert.notEqual(mcpResult.isError, true);
+    assert.ok(JSON.parse(mcpResult.content[0].text).scanId);
+    const scan = await fetch(`${origin}/api/scans/json`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ projectName: "Minimal runtime", release: "TEST-200", files: [{ name: "app.php", code: "system(rtrim($_GET['value']))" }] }) });
     assert.equal(scan.status, 201);
     const result = await scan.json();
-    assert.ok(result.findings.some(finding => finding.ruleId === "TX_PREFIX_XFORM_HTTPPHP021_ltrim"));
+    assert.ok(result.findings.some(finding => finding.ruleId === "XFORM_HTTPPHP021_rtrim"));
     const saved = await fetch(`${origin}/api/scans?id=${result.scanId}`, { headers: { cookie } });
     assert.equal(saved.status, 200);
     assert.equal((await saved.json()).findings.length, result.findings.length);

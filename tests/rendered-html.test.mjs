@@ -27,6 +27,22 @@ test("server-renders the protected CodeSentry login page", async () => {
   assert.doesNotMatch(html, /codex-preview|Your site is taking shape|Building your site/i);
 });
 
+test("the instructions page requires a browser session", async () => {
+  const response = await render(new Request("https://codesentry.example/instructions", { headers: { accept: "text/html" } }));
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /Вход в систему/i);
+  assert.doesNotMatch(html, /Подключите AI-ассистента/i);
+});
+
+test("MCP rejects missing bearer tokens and cross-origin requests", async () => {
+  const noToken = await render(new Request("https://codesentry.example/api/mcp", { method: "POST", headers: { cookie: "codesentry_session=invalid" } }));
+  assert.equal(noToken.status, 401);
+  assert.match(noToken.headers.get("www-authenticate"), /Bearer/);
+  const crossOrigin = await render(new Request("https://codesentry.example/api/mcp", { method: "POST", headers: { origin: "https://attacker.example" } }));
+  assert.equal(crossOrigin.status, 403);
+});
+
 test("JSON scan API requires authentication before processing sources", async () => {
   const response = await render(new Request("https://codesentry.example/api/scans/json", {
     method: "POST",
