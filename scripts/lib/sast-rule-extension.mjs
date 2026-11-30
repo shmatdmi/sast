@@ -1,7 +1,11 @@
+import { sqlComment, validateRulesetHash } from "./sast-rule-seed.mjs";
+
 const literal = (value) => "'" + value.replaceAll("'", "''") + "'";
 
 /** Compact append-only migration: reuse the persisted parent instead of embedding it. */
 export function createRuleExtensionSql(base, snapshot, { batchSize } = {}) {
+  validateRulesetHash(base.contentHash);
+  validateRulesetHash(snapshot.contentHash);
   const parent = snapshot.entries.slice(0, base.entries.length);
   if (parent.length !== base.entries.length || parent.some((entry, index) => JSON.stringify(entry) !== JSON.stringify(base.entries[index]))
       || snapshot.entries.length <= base.entries.length) {
@@ -24,8 +28,8 @@ WITH ORDINALITY AS data(entry, ordinality);`);
   }
   const baseHash = literal(base.contentHash);
   const nextHash = literal(snapshot.contentHash);
-  return `-- Built-in catalog: ${snapshot.name}; ${snapshot.entries.length} static rules.
--- Reuse ${base.name} and import only ${added.length} appended definitions.
+  return `-- Built-in catalog: ${sqlComment(snapshot.name)}; ${snapshot.entries.length} static rules.
+-- Reuse ${sqlComment(base.name)} and import only ${added.length} appended definitions.
 SET LOCAL standard_conforming_strings = on;
 SELECT pg_advisory_xact_lock(hashtext('codesentry:sast-rules:seed'));
 

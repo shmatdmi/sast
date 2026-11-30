@@ -638,6 +638,22 @@ export function countSourceLines(code: string): number {
   return normalized.split("\n").length - (normalized.endsWith("\n") ? 1 : 0);
 }
 
+// These cases are syntactically distinct from the risks described by the
+// corresponding rules. Keep the catalog unchanged for historical snapshots.
+function isBenignRuleMatch(ruleId: string, line: string, match: RegExpExecArray): boolean {
+  const text = match[0];
+  if (ruleId === "SQL001") {
+    const before = line.slice(0, match.index);
+    if (/[\w$]/.test(before.slice(-1))) return true;
+    if (/\.$/.test(before) && /^(?:INSERT|UPDATE|DELETE)\s*\(/i.test(text)) return true;
+  }
+  if (ruleId === "JS011" && /^(?:fetch|axios\.(?:get|post|request)|https?\.(?:get|request))\s*\(\s*["'`]\/(?![/\\$\s])[^"'`\\$\s]/i.test(text)) return true;
+  if (ruleId === "AUTH001" && /\btypeof\s+[\w$.]*$/.test(line.slice(0, match.index)) && /^(?:password|token|signature|hmac|secret)\s*(?:===?|!==?)\s*["']string["']/i.test(line.slice(match.index))) return true;
+  if (ruleId === "SEC001" && /[:=]\s*["']\$(?:[A-Za-z_]\w*|\{[A-Za-z_]\w*\})["']$/.test(text)) return true;
+  if (ruleId === "SEC007" && /^[a-z+]+:\/\/(?:\$\{[^}\r\n]+\}|[^:\s])+?\:\$(?:[A-Za-z_]\w*|\{[A-Za-z_]\w*(?::\?[^}]*)?\})@$/i.test(text)) return true;
+  return false;
+}
+
 export function scanCode(code: string, filename = "code.txt", selectedLanguage = "auto"): ScanResult {
   const started = performance.now();
   const language = selectedLanguage === "auto" ? detectLanguage(filename, code) : selectedLanguage;
@@ -717,7 +733,18 @@ export function scanCode(code: string, filename = "code.txt", selectedLanguage =
       if (matcher.sticky || line !== previousMiss) {
         const match = matcher.exec(line);
         previousMiss = !matcher.sticky && !match ? line : undefined;
-        if (match && !rule.exclude?.test(line)) pushFinding(rule, offset + (match.index ?? 0), match[0]);
+        if (match && !rule.exclude?.test(line)) {
+          if (!isBenignRuleMatch(rule.id, line, match)) pushFinding(rule, offset + match.index, match[0]);
+          else {
+            const remaining = new RegExp(rule.pattern.source, rule.pattern.flags.replace("g", "") + "g");
+            remaining.lastIndex = match.index + 1;
+            let next: RegExpExecArray | null;
+            while ((next = remaining.exec(line))) {
+              if (!isBenignRuleMatch(rule.id, line, next)) { pushFinding(rule, offset + next.index, next[0]); break; }
+              if (!next[0].length) remaining.lastIndex++;
+            }
+          }
+        }
       }
       offset += line.length + 1;
     });
@@ -753,7 +780,8 @@ export function scanCode(code: string, filename = "code.txt", selectedLanguage =
       const candidate = lines[sinkIndex];
       if (new RegExp("^(?:\\s*)(?:const|let|var)?\\s*" + escapedVariable + "\\s*=").test(candidate)) break;
       if (variableUse.test(candidate) && /\b(?:sanitize|escape|validate|allowlist|normalize|resolve)[A-Za-z0-9_$]*\s*\(/i.test(candidate)) break;
-      const sink = sinks.find((item) => item.pattern.test(candidate) && variableUse.test(candidate));
+      const sink = sinks.find((item) => item.pattern.test(candidate) && variableUse.test(candidate)
+        && !(item.id === "FLOW-CMD" && /\/[gimsuvy]*\.$/.test(candidate.slice(0, candidate.search(item.pattern)))));
       if (!sink) continue;
       const pseudoRule: Rule = {
         id: sink.id,

@@ -80,6 +80,36 @@ test("tracks untrusted values across lines into sensitive sinks", () => {
   assert.match(finding.description, /строки 1/);
 });
 
+test("distinguishes report false positives from real sensitive operations", () => {
+  const safe = [
+    'fetch("/api/auth/login", { body: JSON.stringify(request.body) });',
+    'fetch(`/api/scans?q=${encodeURIComponent(request.query)}`);',
+    'const password = typeof body.password === "string" ? body.password : "";',
+    'const authorization = request.headers.get("authorization");',
+    'const match = /^Bearer[ \\t]+([A-Za-z0-9_-]{43})$/i.exec(authorization);',
+    'await tx.delete(userSessions).where(eq(userSessions.userId, id));',
+    'await tx.insert(userAuditLog).values({ action: `user.${action}` });',
+  ].join("\n");
+  const safeIds = scanCode(safe, "safe.ts").findings.map(finding => finding.ruleId);
+  for (const id of ["JS011", "AUTH001", "FLOW-CMD", "SQL001"]) assert.ok(!safeIds.includes(id), id);
+
+  for (const [code, id] of [
+    ['fetch(request.query.url);', 'JS011'],
+    ['if (password === supplied) allow();', 'AUTH001'],
+    ['const value = req.query.cmd;\nexec(value);', 'FLOW-CMD'],
+    ['const sql = `SELECT * FROM users WHERE id = ${input}`;', 'SQL001'],
+    ['const sql = `SELECT${input}`;', 'SQL001'],
+    ['const sql = "SELECT" + input;', 'SQL001'],
+    ['fetch("/safe", {body: req.body}); fetch(req.query.url);', 'JS011'],
+  ]) assert.ok(scanCode(code, "unsafe.ts").findings.some(finding => finding.ruleId === id), id);
+
+  const envIds = scanCode('DATABASE_URL: postgresql://${POSTGRES_USER:-sast}:${POSTGRES_PASSWORD}@db/name\nSAST_PASSWORD="$SAST_PASSWORD"', 'compose.yaml').findings.map(finding => finding.ruleId);
+  assert.ok(!envIds.includes("SEC007"));
+  assert.ok(!envIds.includes("SEC001"));
+  assert.ok(scanCode('DATABASE_URL=postgresql://user:hardcoded@db/name', 'compose.yaml').findings.some(finding => finding.ruleId === "SEC007"));
+  assert.ok(scanCode('DATABASE_URL=postgresql://user:${PASSWORD:-hardcoded}@db/name', 'compose.yaml').findings.some(finding => finding.ruleId === "SEC007"));
+});
+
 test("stops a tracked flow after an explicit validation step", () => {
   const code = [
     "const target = req.query.url;",

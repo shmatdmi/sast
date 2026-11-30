@@ -1,0 +1,525 @@
+{
+  "tool": "CodeSentry Local SAST",
+  "version": "1.1.0+build.20261129T075940567Z",
+  "scannedAt": "2026-11-30T06:37:43.591Z",
+  "file": "test sast service",
+  "language": "multiple",
+  "scannedLines": 20577,
+  "durationMs": 1711,
+  "filesScanned": 77,
+  "summary": {
+    "low": 0,
+    "high": 8,
+    "info": 0,
+    "score": 0,
+    "total": 25,
+    "medium": 4,
+    "critical": 13
+  },
+  "findings": [
+    {
+      "id": "67-SQL001-85-34",
+      "ruleId": "SQL001",
+      "title": "Возможная SQL-инъекция",
+      "description": "SQL-запрос формируется конкатенацией или интерполяцией данных, что может изменить структуру запроса.",
+      "severity": "critical",
+      "cwe": "CWE-89",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 85,
+      "column": 34,
+      "snippet": "ON copied.ruleset_id = (SELECT id FROM sast_rules.rulesets WHERE content_hash = ${nextHash})",
+      "recommendation": "Используйте параметризованный запрос или prepared statement. Не собирайте SQL строковой конкатенацией.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/89.html"
+      ],
+      "category": "security",
+      "context": "       LEFT JOIN sast_rules.ruleset_items copied\n         ON copied.ruleset_id = (SELECT id FROM sast_rules.rulesets WHERE content_hash = ${nextHash})\n         AND copied.rule_id = original.rule_id",
+      "filename": "shmatdmi-sast-5e68a10/scripts/lib/sast-rule-extension.mjs"
+    },
+    {
+      "id": "67-SQL001-97-33",
+      "ruleId": "SQL001",
+      "title": "Возможная SQL-инъекция",
+      "description": "SQL-запрос формируется конкатенацией или интерполяцией данных, что может изменить структуру запроса.",
+      "severity": "critical",
+      "cwe": "CWE-89",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 97,
+      "column": 33,
+      "snippet": "AND item.ruleset_id = (SELECT id FROM sast_rules.rulesets WHERE content_hash = ${nextHash})",
+      "recommendation": "Используйте параметризованный запрос или prepared statement. Не собирайте SQL строковой конкатенацией.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/89.html"
+      ],
+      "category": "security",
+      "context": "         ON item.rule_version_id = version.id AND item.rule_id = seed.rule_id\n         AND item.ruleset_id = (SELECT id FROM sast_rules.rulesets WHERE content_hash = ${nextHash})\n       WHERE version.definition IS DISTINCT FROM seed.definition",
+      "filename": "shmatdmi-sast-5e68a10/scripts/lib/sast-rule-extension.mjs"
+    },
+    {
+      "id": "68-SQL001-81-33",
+      "ruleId": "SQL001",
+      "title": "Возможная SQL-инъекция",
+      "description": "SQL-запрос формируется конкатенацией или интерполяцией данных, что может изменить структуру запроса.",
+      "severity": "critical",
+      "cwe": "CWE-89",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 81,
+      "column": 33,
+      "snippet": "AND item.ruleset_id = (SELECT id FROM sast_rules.rulesets WHERE content_hash = ${quotedHash})",
+      "recommendation": "Используйте параметризованный запрос или prepared statement. Не собирайте SQL строковой конкатенацией.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/89.html"
+      ],
+      "category": "security",
+      "context": "         AND item.rule_id = seed.rule_id\n         AND item.ruleset_id = (SELECT id FROM sast_rules.rulesets WHERE content_hash = ${quotedHash})\n       WHERE version.definition IS DISTINCT FROM seed.definition",
+      "filename": "shmatdmi-sast-5e68a10/scripts/lib/sast-rule-seed.mjs"
+    },
+    {
+      "id": "72-SEC007-40-16",
+      "ruleId": "SEC007",
+      "title": "Учётные данные в URL базы данных",
+      "description": "URI подключения содержит имя пользователя и пароль.",
+      "severity": "critical",
+      "cwe": "CWE-798",
+      "owasp": "A03:2021",
+      "confidence": "high",
+      "line": 40,
+      "column": 16,
+      "snippet": "const url = `postgres://sast_test:${password}@127.0.0.1:${port}/sast_test`;",
+      "recommendation": "Передавайте URI через secret manager или переменную окружения и смените пароль.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/798.html"
+      ],
+      "category": "secrets",
+      "context": "  if (!port) throw new Error(\"Test database must bind only to loopback\");\n  const url = `postgres://sast_test:${password}@127.0.0.1:${port}/sast_test`;\n  client = postgres(url, { max: 1, connect_timeout: 1 });",
+      "filename": "shmatdmi-sast-5e68a10/scripts/test-api.mjs"
+    },
+    {
+      "id": "72-SEC001-54-59",
+      "ruleId": "SEC001",
+      "title": "Секрет в исходном коде",
+      "description": "Обнаружено значение, похожее на пароль, токен или секретный ключ. Секреты в репозитории могут попасть в историю версий и журналы сборки.",
+      "severity": "critical",
+      "cwe": "CWE-798",
+      "owasp": "A07:2021",
+      "confidence": "high",
+      "line": 54,
+      "column": 59,
+      "snippet": "INITIAL_ADMIN_USERNAME: \"test-admin\", INITIAL_ADMIN_PASSWORD: \"admin-test-password\", AUTH_COOKIE_SECURE: \"true\" },",
+      "recommendation": "Удалите секрет из кода, отзовите его и загружайте новое значение из защищённого хранилища или переменной окружения.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/798.html"
+      ],
+      "category": "security",
+      "context": "    env: { ...process.env, NODE_ENV: \"test\", DATABASE_URL: url, API_TEST_DATABASE_URL: url, SAST_RULE_TEST_DATABASE_URL: url,\n      INITIAL_ADMIN_USERNAME: \"test-admin\", INITIAL_ADMIN_PASSWORD: \"admin-test-password\", AUTH_COOKIE_SECURE: \"true\" },\n  });",
+      "filename": "shmatdmi-sast-5e68a10/scripts/test-api.mjs"
+    },
+    {
+      "id": "16-JS011-11-34",
+      "ruleId": "JS011",
+      "title": "SSRF через сетевой запрос",
+      "description": "URL сетевого запроса берётся непосредственно из HTTP-запроса.",
+      "severity": "high",
+      "cwe": "CWE-918",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 11,
+      "column": 34,
+      "snippet": "try { const response = await fetch(\"/api/auth/login\", { method: \"POST\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify({ username, password }) }); const result = await response.json() as { error?: ",
+      "recommendation": "Разрешайте только известные схемы, хосты и порты; блокируйте private/link-local адреса.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/918.html"
+      ],
+      "category": "ssrf",
+      "context": "    event.preventDefault(); setLoading(true); setError(\"\");\n    try { const response = await fetch(\"/api/auth/login\", { method: \"POST\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify({ username, password }) }); const result = await response.json() as { error?: string }; if (!response.ok) throw new Error(result.error); window.location.reload(); }\n    catch (reason) { setError(reason instanceof Error ? reason.message : \"Не удалось войти\"); setLoading(false); }",
+      "filename": "shmatdmi-sast-5e68a10/app/components/LoginPage.tsx"
+    },
+    {
+      "id": "17-JS011-18-30",
+      "ruleId": "JS011",
+      "title": "SSRF через сетевой запрос",
+      "description": "URL сетевого запроса берётся непосредственно из HTTP-запроса.",
+      "severity": "high",
+      "cwe": "CWE-918",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 18,
+      "column": 30,
+      "snippet": "const response = await fetch(\"/api/auth/password\", { method: \"PUT\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify({ currentPassword, newPassword }) });",
+      "recommendation": "Разрешайте только известные схемы, хосты и порты; блокируйте private/link-local адреса.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/918.html"
+      ],
+      "category": "ssrf",
+      "context": "    try {\n      const response = await fetch(\"/api/auth/password\", { method: \"PUT\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify({ currentPassword, newPassword }) });\n      if (!response.ok) {",
+      "filename": "shmatdmi-sast-5e68a10/app/components/PasswordDialog.tsx"
+    },
+    {
+      "id": "12-SQL001-45-14",
+      "ruleId": "SQL001",
+      "title": "Возможная SQL-инъекция",
+      "description": "SQL-запрос формируется конкатенацией или интерполяцией данных, что может изменить структуру запроса.",
+      "severity": "critical",
+      "cwe": "CWE-89",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 45,
+      "column": 14,
+      "snippet": "await tx.insert(userAuditLog).values({ actorUserId: auth.user.id, targetUserId: id, action: `user.${action}`, details: body.role === \"admin\" || body.role === \"user\" ? { role: body.role } : {} });",
+      "recommendation": "Используйте параметризованный запрос или prepared statement. Не собирайте SQL строковой конкатенацией.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/89.html"
+      ],
+      "category": "security",
+      "context": "    if (action !== \"unblock\") await tx.delete(userSessions).where(eq(userSessions.userId, id));\n    await tx.insert(userAuditLog).values({ actorUserId: auth.user.id, targetUserId: id, action: `user.${action}`, details: body.role === \"admin\" || body.role === \"user\" ? { role: body.role } : {} });\n  }).catch((error) => { if (error instanceof Error && error.message === \"invalid-action\") return; throw error; });",
+      "filename": "shmatdmi-sast-5e68a10/app/api/users/route.ts"
+    },
+    {
+      "id": "15-SEC001-14-42",
+      "ruleId": "SEC001",
+      "title": "Секрет в исходном коде",
+      "description": "Обнаружено значение, похожее на пароль, токен или секретный ключ. Секреты в репозитории могут попасть в историю версий и журналы сборки.",
+      "severity": "critical",
+      "cwe": "CWE-798",
+      "owasp": "A07:2021",
+      "confidence": "high",
+      "line": 14,
+      "column": 42,
+      "snippet": "SAST_TOKEN=$(SAST_USER=\"$SAST_USER\" SAST_PASSWORD=\"$SAST_PASSWORD\" \\\\",
+      "recommendation": "Удалите секрет из кода, отзовите его и загружайте новое значение из защищённого хранилища или переменной окружения.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/798.html"
+      ],
+      "category": "security",
+      "context": "set -o pipefail\nSAST_TOKEN=$(SAST_USER=\"$SAST_USER\" SAST_PASSWORD=\"$SAST_PASSWORD\" \\\\\n  jq -n '{username: env.SAST_USER, password: env.SAST_PASSWORD}' | \\\\",
+      "filename": "shmatdmi-sast-5e68a10/app/components/Instructions.tsx"
+    },
+    {
+      "id": "21-SQL001-12-237",
+      "ruleId": "SQL001",
+      "title": "Возможная SQL-инъекция",
+      "description": "SQL-запрос формируется конкатенацией или интерполяцией данных, что может изменить структуру запроса.",
+      "severity": "critical",
+      "cwe": "CWE-89",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 12,
+      "column": 237,
+      "snippet": "const act = async (id: string, action: string, role?: string) => { setError(\"\"); setMessage(\"\"); if (action === \"delete\" && !window.confirm(\"Удалить пользователя без возможности восстановления?\")) return; const response ",
+      "recommendation": "Используйте параметризованный запрос или prepared statement. Не собирайте SQL строковой конкатенацией.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/89.html"
+      ],
+      "category": "security",
+      "context": "  const create = async (event: React.FormEvent) => { event.preventDefault(); setError(\"\"); setMessage(\"\"); const response = await fetch(\"/api/users\", { method: \"POST\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify(form) }); const body = await response.json() as { error?: string }; if (!response.ok) return setError(body.error ?? \"Не удалось создать пользователя\"); setForm({ username: \"\", displayName: \"\", password: \"\", role: \"user\" }); setMessage(\"Пользователь создан. При первом входе ему потребуется сменить пароль.\"); await load(); };\n  const act = async (id: string, act",
+      "filename": "shmatdmi-sast-5e68a10/app/components/UsersPanel.tsx"
+    },
+    {
+      "id": "26-FLOW-CMD-25-56",
+      "ruleId": "FLOW-CMD",
+      "title": "Поток данных в системную команду",
+      "description": "Недоверенные данные из строки 22 достигают чувствительной операции без видимой проверки.",
+      "severity": "critical",
+      "cwe": "CWE-78",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 25,
+      "column": 56,
+      "snippet": "const match = /^Bearer[ \\t]+([A-Za-z0-9_-]{43})$/i.exec(authorization);",
+      "recommendation": "Не используйте shell; передавайте проверенные аргументы отдельно.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/78.html"
+      ],
+      "category": "injection",
+      "context": "  if (authorization !== null) {\n    const match = /^Bearer[ \\t]+([A-Za-z0-9_-]{43})$/i.exec(authorization);\n    return match?.[1] ?? null;",
+      "filename": "shmatdmi-sast-5e68a10/app/lib/auth-session.ts"
+    },
+    {
+      "id": "36-SEC007-27-21",
+      "ruleId": "SEC007",
+      "title": "Учётные данные в URL базы данных",
+      "description": "URI подключения содержит имя пользователя и пароль.",
+      "severity": "critical",
+      "cwe": "CWE-798",
+      "owasp": "A03:2021",
+      "confidence": "high",
+      "line": 27,
+      "column": 21,
+      "snippet": "DATABASE_URL: postgresql://${POSTGRES_USER:-sast}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sast}",
+      "recommendation": "Передавайте URI через secret manager или переменную окружения и смените пароль.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/798.html"
+      ],
+      "category": "secrets",
+      "context": "    environment:\n      DATABASE_URL: postgresql://${POSTGRES_USER:-sast}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sast}\n      INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-admin}",
+      "filename": "shmatdmi-sast-5e68a10/compose.yaml"
+    },
+    {
+      "id": "40-SEC007-8-39",
+      "ruleId": "SEC007",
+      "title": "Учётные данные в URL базы данных",
+      "description": "URI подключения содержит имя пользователя и пароль.",
+      "severity": "critical",
+      "cwe": "CWE-798",
+      "owasp": "A03:2021",
+      "confidence": "high",
+      "line": 8,
+      "column": 39,
+      "snippet": "url: process.env.DATABASE_URL ?? \"postgresql://sast:sast@localhost:5433/sast\",",
+      "recommendation": "Передавайте URI через secret manager или переменную окружения и смените пароль.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/798.html"
+      ],
+      "category": "secrets",
+      "context": "  dbCredentials: {\n    url: process.env.DATABASE_URL ?? \"postgresql://sast:sast@localhost:5433/sast\",\n  },",
+      "filename": "shmatdmi-sast-5e68a10/drizzle.config.ts"
+    },
+    {
+      "id": "59-SQL001-40-35",
+      "ruleId": "SQL001",
+      "title": "Возможная SQL-инъекция",
+      "description": "SQL-запрос формируется конкатенацией или интерполяцией данных, что может изменить структуру запроса.",
+      "severity": "critical",
+      "cwe": "CWE-89",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 40,
+      "column": 35,
+      "snippet": "ON actual.ruleset_id = (SELECT id FROM sast_rules.rulesets WHERE content_hash = '${snapshot.contentHash}')",
+      "recommendation": "Используйте параметризованный запрос или prepared statement. Не собирайте SQL строковой конкатенацией.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/89.html"
+      ],
+      "category": "security",
+      "context": "        LEFT JOIN sast_rules.ruleset_items actual\n          ON actual.ruleset_id = (SELECT id FROM sast_rules.rulesets WHERE content_hash = '${snapshot.contentHash}')\n          AND actual.rule_id = expected.rule_id AND actual.rule_version_id = expected.rule_version_id",
+      "filename": "shmatdmi-sast-5e68a10/scripts/generate-compact-catalog-migration.mjs"
+    },
+    {
+      "id": "18-JS011-228-30",
+      "ruleId": "JS011",
+      "title": "SSRF через сетевой запрос",
+      "description": "URL сетевого запроса берётся непосредственно из HTTP-запроса.",
+      "severity": "high",
+      "cwe": "CWE-918",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 228,
+      "column": 30,
+      "snippet": "const response = await fetch(`/api/scans?q=${encodeURIComponent(historyQuery.trim())}`);",
+      "recommendation": "Разрешайте только известные схемы, хосты и порты; блокируйте private/link-local адреса.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/918.html"
+      ],
+      "category": "ssrf",
+      "context": "    try {\n      const response = await fetch(`/api/scans?q=${encodeURIComponent(historyQuery.trim())}`);\n      if (!response.ok) throw new Error(`HTTP ${response.status}`);",
+      "filename": "shmatdmi-sast-5e68a10/app/components/SastWorkspace.tsx"
+    },
+    {
+      "id": "61-JS001-17-62",
+      "ruleId": "JS001",
+      "title": "Выполнение динамического кода",
+      "description": "eval() выполняет строку как код и часто превращает контролируемый пользователем ввод в удалённое выполнение кода.",
+      "severity": "critical",
+      "cwe": "CWE-95",
+      "owasp": "A03:2021",
+      "confidence": "high",
+      "line": 17,
+      "column": 62,
+      "snippet": "Примеры: axios.get('https://' + String(req.query['value'])), eval(request.args['value'].lower() + 'suffix'), system('cmd ' . ltrim($_GET['value'])), system(paste0('cmd ', trimws(input$value))). Конкатенация и изменение р",
+      "recommendation": "Замените eval() безопасным парсером или явным сопоставлением разрешённых операций.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/95.html"
+      ],
+      "category": "security",
+      "context": "\nПримеры: axios.get('https://' + String(req.query['value'])), eval(request.args['value'].lower() + 'suffix'), system('cmd ' . ltrim($_GET['value'])), system(paste0('cmd ', trimws(input$value))). Конкатенация и изменение регистра или пробелов не заменяют проверку команды, адреса или пути.\n",
+      "filename": "shmatdmi-sast-5e68a10/scripts/generate-rule-catalog.mjs"
+    },
+    {
+      "id": "21-JS011-11-131",
+      "ruleId": "JS011",
+      "title": "SSRF через сетевой запрос",
+      "description": "URL сетевого запроса берётся непосредственно из HTTP-запроса.",
+      "severity": "high",
+      "cwe": "CWE-918",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 11,
+      "column": 131,
+      "snippet": "const create = async (event: React.FormEvent) => { event.preventDefault(); setError(\"\"); setMessage(\"\"); const response = await fetch(\"/api/users\", { method: \"POST\", headers: { \"content-type\": \"application/json\" }, body:",
+      "recommendation": "Разрешайте только известные схемы, хосты и порты; блокируйте private/link-local адреса.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/918.html"
+      ],
+      "category": "ssrf",
+      "context": "  useEffect(() => { let active = true; void fetch(\"/api/users\").then(async (response) => { if (active && response.ok) setUsers(await response.json() as ManagedUser[]); }); return () => { active = false; }; }, []);\n  const create = async (event: React.FormEvent) => { event.preventDefault(); setError(\"\"); setMessage(\"\"); const response = await fetch(\"/api/users\", { method: \"POST\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify(form) }); const body = await response.json() as { error?: string }; if (!response.ok) return setError(body.error ?? \"Не удалось создать пользователя",
+      "filename": "shmatdmi-sast-5e68a10/app/components/UsersPanel.tsx"
+    },
+    {
+      "id": "21-JS011-12-332",
+      "ruleId": "JS011",
+      "title": "SSRF через сетевой запрос",
+      "description": "URL сетевого запроса берётся непосредственно из HTTP-запроса.",
+      "severity": "high",
+      "cwe": "CWE-918",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 12,
+      "column": 332,
+      "snippet": "const act = async (id: string, action: string, role?: string) => { setError(\"\"); setMessage(\"\"); if (action === \"delete\" && !window.confirm(\"Удалить пользователя без возможности восстановления?\")) return; const response ",
+      "recommendation": "Разрешайте только известные схемы, хосты и порты; блокируйте private/link-local адреса.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/918.html"
+      ],
+      "category": "ssrf",
+      "context": "  const create = async (event: React.FormEvent) => { event.preventDefault(); setError(\"\"); setMessage(\"\"); const response = await fetch(\"/api/users\", { method: \"POST\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify(form) }); const body = await response.json() as { error?: string }; if (!response.ok) return setError(body.error ?? \"Не удалось создать пользователя\"); setForm({ username: \"\", displayName: \"\", password: \"\", role: \"user\" }); setMessage(\"Пользователь создан. При первом входе ему потребуется сменить пароль.\"); await load(); };\n  const act = async (id: string, act",
+      "filename": "shmatdmi-sast-5e68a10/app/components/UsersPanel.tsx"
+    },
+    {
+      "id": "61-JS011-17-10",
+      "ruleId": "JS011",
+      "title": "SSRF через сетевой запрос",
+      "description": "URL сетевого запроса берётся непосредственно из HTTP-запроса.",
+      "severity": "high",
+      "cwe": "CWE-918",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 17,
+      "column": 10,
+      "snippet": "Примеры: axios.get('https://' + String(req.query['value'])), eval(request.args['value'].lower() + 'suffix'), system('cmd ' . ltrim($_GET['value'])), system(paste0('cmd ', trimws(input$value))). Конкатенация и изменение р",
+      "recommendation": "Разрешайте только известные схемы, хосты и порты; блокируйте private/link-local адреса.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/918.html"
+      ],
+      "category": "ssrf",
+      "context": "\nПримеры: axios.get('https://' + String(req.query['value'])), eval(request.args['value'].lower() + 'suffix'), system('cmd ' . ltrim($_GET['value'])), system(paste0('cmd ', trimws(input$value))). Конкатенация и изменение регистра или пробелов не заменяют проверку команды, адреса или пути.\n",
+      "filename": "shmatdmi-sast-5e68a10/scripts/generate-rule-catalog.mjs"
+    },
+    {
+      "id": "61-JS011-270-9",
+      "ruleId": "JS011",
+      "title": "SSRF через сетевой запрос",
+      "description": "URL сетевого запроса берётся непосредственно из HTTP-запроса.",
+      "severity": "high",
+      "cwe": "CWE-918",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 270,
+      "column": 9,
+      "snippet": "Пример: axios.get(String(req.query['value'])) или system(trimws(input$value)). Преобразование строки само по себе не ограничивает адрес, команду или путь. Наследуются CWE, серьёзность, рекомендация и ссылки исходной пары",
+      "recommendation": "Разрешайте только известные схемы, хосты и порты; блокируйте private/link-local адреса.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/918.html"
+      ],
+      "category": "ssrf",
+      "context": "\nПример: axios.get(String(req.query['value'])) или system(trimws(input$value)). Преобразование строки само по себе не ограничивает адрес, команду или путь. Наследуются CWE, серьёзность, рекомендация и ссылки исходной пары API/источник. Каждая комбинация API, источника и преобразования имеет отдельный стабильный ID XFORM_; это варианты обнаружения существующих рисков, а не новые классы уязвимостей.\n",
+      "filename": "shmatdmi-sast-5e68a10/scripts/generate-rule-catalog.mjs"
+    },
+    {
+      "id": "61-XFORM_HTTPJS281_String-270-9",
+      "ruleId": "XFORM_HTTPJS281_String",
+      "title": "axios.get: HTTP-ввод из req.query; преобразование String",
+      "description": "Первый аргумент axios.get содержит недоверенный ввод после String. Строковое преобразование не заменяет валидацию команд, SQL, URL, шаблонов или путей. Это сигнатура: проверьте типы, импорты, реальные настройки API, происхождение ввода и предшествующую валидацию.",
+      "severity": "high",
+      "cwe": "CWE-918",
+      "owasp": "A10:2021",
+      "confidence": "medium",
+      "line": 270,
+      "column": 9,
+      "snippet": "Пример: axios.get(String(req.query['value'])) или system(trimws(input$value)). Преобразование строки само по себе не ограничивает адрес, команду или путь. Наследуются CWE, серьёзность, рекомендация и ссылки исходной пары",
+      "recommendation": "Разрешайте только доверенные схемы и узлы; проверяйте DNS, частные адреса и каждый redirect.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/918.html"
+      ],
+      "category": "ssrf",
+      "context": "\nПример: axios.get(String(req.query['value'])) или system(trimws(input$value)). Преобразование строки само по себе не ограничивает адрес, команду или путь. Наследуются CWE, серьёзность, рекомендация и ссылки исходной пары API/источник. Каждая комбинация API, источника и преобразования имеет отдельный стабильный ID XFORM_; это варианты обнаружения существующих рисков, а не новые классы уязвимостей.\n",
+      "filename": "shmatdmi-sast-5e68a10/scripts/generate-rule-catalog.mjs"
+    },
+    {
+      "id": "3-AUTH001-11-34",
+      "ruleId": "AUTH001",
+      "title": "Сравнение секрета без constant-time",
+      "description": "Секрет или подпись сравнивается обычным оператором.",
+      "severity": "medium",
+      "cwe": "CWE-208",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 11,
+      "column": 34,
+      "snippet": "const password = typeof body.password === \"string\" ? body.password : \"\";",
+      "recommendation": "Для MAC, токенов и ключей используйте constant-time compare.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/208.html"
+      ],
+      "category": "authentication",
+      "context": "    const username = typeof body.username === \"string\" ? normalizeUsername(body.username) : \"\";\n    const password = typeof body.password === \"string\" ? body.password : \"\";\n    const [user] = await getDb().select().from(users).where(eq(users.username, username)).limit(1);",
+      "filename": "shmatdmi-sast-5e68a10/app/api/auth/login/route.ts"
+    },
+    {
+      "id": "5-AUTH001-9-26",
+      "ruleId": "AUTH001",
+      "title": "Сравнение секрета без constant-time",
+      "description": "Секрет или подпись сравнивается обычным оператором.",
+      "severity": "medium",
+      "cwe": "CWE-208",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 9,
+      "column": 26,
+      "snippet": "if (typeof body.currentPassword !== \"string\" || typeof body.newPassword !== \"string\" || !validPassword(body.newPassword)) return Response.json({ error: \"Новый пароль должен содержать от 7 до 256 символов\" }, { status: 40",
+      "recommendation": "Для MAC, токенов и ключей используйте constant-time compare.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/208.html"
+      ],
+      "category": "authentication",
+      "context": "  const body = await request.json() as { currentPassword?: unknown; newPassword?: unknown };\n  if (typeof body.currentPassword !== \"string\" || typeof body.newPassword !== \"string\" || !validPassword(body.newPassword)) return Response.json({ error: \"Новый пароль должен содержать от 7 до 256 символов\" }, { status: 400 });\n  const [stored] = await getDb().select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, auth.user.id)).limit(1);",
+      "filename": "shmatdmi-sast-5e68a10/app/api/auth/password/route.ts"
+    },
+    {
+      "id": "12-AUTH001-16-32",
+      "ruleId": "AUTH001",
+      "title": "Сравнение секрета без constant-time",
+      "description": "Секрет или подпись сравнивается обычным оператором.",
+      "severity": "medium",
+      "cwe": "CWE-208",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 16,
+      "column": 32,
+      "snippet": "const password = typeof body.password === \"string\" ? body.password : \"\";",
+      "recommendation": "Для MAC, токенов и ключей используйте constant-time compare.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/208.html"
+      ],
+      "category": "authentication",
+      "context": "  const displayName = typeof body.displayName === \"string\" ? body.displayName.trim() : \"\";\n  const password = typeof body.password === \"string\" ? body.password : \"\";\n  const role = body.role === \"admin\" ? \"admin\" : \"user\";",
+      "filename": "shmatdmi-sast-5e68a10/app/api/users/route.ts"
+    },
+    {
+      "id": "17-AUTH001-15-12",
+      "ruleId": "AUTH001",
+      "title": "Сравнение секрета без constant-time",
+      "description": "Секрет или подпись сравнивается обычным оператором.",
+      "severity": "medium",
+      "cwe": "CWE-208",
+      "owasp": "A03:2021",
+      "confidence": "medium",
+      "line": 15,
+      "column": 12,
+      "snippet": "if (newPassword !== confirm) return setError(\"Новые пароли не совпадают\");",
+      "recommendation": "Для MAC, токенов и ключей используйте constant-time compare.",
+      "references": [
+        "https://cwe.mitre.org/data/definitions/208.html"
+      ],
+      "category": "authentication",
+      "context": "    setError(\"\");\n    if (newPassword !== confirm) return setError(\"Новые пароли не совпадают\");\n    setBusy(true);",
+      "filename": "shmatdmi-sast-5e68a10/app/components/PasswordDialog.tsx"
+    }
+  ],
+  "startedAt": "2026-11-30T06:37:43.591Z",
+  "commitHash": "5e68a106c801ab9c58b6c835cc31745d508f177a",
+  "projectName": "test sast service",
+  "release": "sast-107"
+}

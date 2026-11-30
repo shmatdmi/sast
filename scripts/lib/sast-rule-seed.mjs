@@ -4,6 +4,14 @@ import { getStaticRules } from "../../app/lib/sast-engine.ts";
 const hash = (value) => createHash("sha256").update(JSON.stringify(value), "utf8").digest("hex");
 const literal = (value) => "'" + value.replaceAll("'", "''") + "'";
 
+export function validateRulesetHash(value) {
+  if (typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value)) throw new Error("Invalid ruleset content hash");
+}
+
+export function sqlComment(value) {
+  return String(value).replace(/[\r\n\u2028\u2029]/g, " ");
+}
+
 export function createRuleSnapshot(source = getStaticRules()) {
   if (!source.length) throw new Error("Cannot import an empty rule catalog");
   const ids = new Set();
@@ -28,8 +36,9 @@ export function createRuleSnapshot(source = getStaticRules()) {
 /** Run within one transaction, both in Drizzle migrations and standalone imports. */
 export function createRuleSeedSql(snapshot = createRuleSnapshot()) {
   const { entries, name, contentHash } = snapshot;
+  validateRulesetHash(contentHash);
   const quotedHash = literal(contentHash);
-  return `-- Built-in catalog: ${name}; ${entries.length} static rules.
+  return `-- Built-in catalog: ${sqlComment(name)}; ${entries.length} static rules.
 SET LOCAL standard_conforming_strings = on;
 SELECT pg_advisory_xact_lock(hashtext('codesentry:sast-rules:seed'));
 

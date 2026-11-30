@@ -6,6 +6,7 @@ import postgres from "postgres";
 // Always provision our own database. Never use DATABASE_URL from the environment.
 const container = `codesentry-api-test-${randomBytes(8).toString("hex")}`;
 const password = randomBytes(24).toString("hex");
+const adminPassword = randomBytes(24).toString("hex");
 const runtimeTest = process.argv.includes("--runtime");
 const catalogExtension = process.argv.includes("--wave23") || process.argv.includes("--transforms") || process.argv.includes("--transform-expressions");
 const catalogTest = process.argv.includes("--transform-expressions") ? "tests/transform-expression-rule-db.test.mjs" : process.argv.includes("--transforms") ? "tests/transform-rule-db.test.mjs" : "tests/wave23-rule-db.test.mjs";
@@ -51,7 +52,7 @@ try {
   child = spawn(process.execPath, [...(catalogExtension ? ["--max-old-space-size=4096"] : []), "--test", "--test-concurrency=1", ...(runtimeTest ? ["tests/runtime-pack.integration.test.mjs", "tests/runtime.integration.test.mjs"] : [catalogExtension ? catalogTest : "tests/api.integration.test.mjs"])], {
     stdio: "inherit", windowsHide: true,
     env: { ...process.env, NODE_ENV: "test", DATABASE_URL: url, API_TEST_DATABASE_URL: url, SAST_RULE_TEST_DATABASE_URL: url,
-      INITIAL_ADMIN_USERNAME: "test-admin", INITIAL_ADMIN_PASSWORD: "admin-test-password", AUTH_COOKIE_SECURE: "true" },
+      INITIAL_ADMIN_USERNAME: "test-admin", INITIAL_ADMIN_PASSWORD: adminPassword, AUTH_COOKIE_SECURE: "true" },
   });
   exitCode = await new Promise((resolve, reject) => {
     child.once("error", reject);

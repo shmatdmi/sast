@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getStaticRules, ruleCount, staticRuleIds } from "../app/lib/sast-engine.ts";
 import { createRuleSeedSql, createRuleSnapshot } from "../scripts/lib/sast-rule-seed.mjs";
+import { createRuleExtensionSql } from "../scripts/lib/sast-rule-extension.mjs";
 
 test("catalog snapshot preserves all built-in metadata, expressions and order", () => {
   const source = getStaticRules();
@@ -50,4 +51,19 @@ test("SQL seed escapes quotes and preserves backslashes and Unicode in definitio
   assert.ok(seed.includes("Тест O''Reilly"));
   assert.ok(seed.includes(JSON.stringify(rule.pattern.source).replaceAll("'", "''")));
   assert.ok(seed.includes("SET LOCAL standard_conforming_strings = on"));
+});
+
+test("SQL generators reject injected hashes and keep catalog names inside comments", () => {
+  const [rule, other] = getStaticRules();
+  const base = createRuleSnapshot([rule]);
+  const snapshot = createRuleSnapshot([rule, other]);
+  const maliciousHash = "x'$verify_catalog$; SELECT 1; --";
+  assert.throws(() => createRuleSeedSql({ ...base, contentHash: maliciousHash }), /Invalid ruleset content hash/);
+  assert.throws(() => createRuleExtensionSql({ ...base, contentHash: maliciousHash }, snapshot), /Invalid ruleset content hash/);
+  assert.throws(() => createRuleExtensionSql(base, { ...snapshot, contentHash: maliciousHash }), /Invalid ruleset content hash/);
+  const name = "catalog\nSELECT dangerous();";
+  assert.ok(createRuleSeedSql({ ...base, name }).startsWith("-- Built-in catalog: catalog SELECT dangerous();"));
+  const extension = createRuleExtensionSql({ ...base, name }, { ...snapshot, name });
+  assert.ok(extension.startsWith("-- Built-in catalog: catalog SELECT dangerous();"));
+  assert.ok(extension.includes("-- Reuse catalog SELECT dangerous();"));
 });

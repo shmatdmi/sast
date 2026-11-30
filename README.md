@@ -246,6 +246,10 @@ version in CI.
 
 PostgreSQL is available only inside the Compose network and does not publish port 5432 on the host, so it does not conflict with another PostgreSQL container on the server. Data is stored in the named volume `codesentry-sast_sast_postgres_data`. Migrations run automatically before the application starts.
 
+For Drizzle commands run outside Compose, set `DATABASE_URL` explicitly to the
+intended PostgreSQL connection URI. There is no built-in database password or
+fallback connection; percent-encode special characters in URI credentials.
+
 The first login creates the initial administrator from `INITIAL_ADMIN_USERNAME`
 and `INITIAL_ADMIN_PASSWORD`. Further accounts are managed in the
 **Пользователи** section. When the service is exposed through HTTPS, set

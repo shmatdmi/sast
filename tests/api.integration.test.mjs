@@ -7,7 +7,7 @@ import { zipSync, strToU8 } from "fflate";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
-if (!process.env.API_TEST_DATABASE_URL || process.env.DATABASE_URL !== process.env.API_TEST_DATABASE_URL) {
+if (!process.env.API_TEST_DATABASE_URL || process.env.DATABASE_URL !== process.env.API_TEST_DATABASE_URL || !process.env.INITIAL_ADMIN_PASSWORD) {
   throw new Error("Run npm run test:integration to provision the isolated test database");
 }
 const databaseAddress = new URL(process.env.API_TEST_DATABASE_URL);
@@ -73,7 +73,7 @@ before(async () => {
   });
   globalThis.postgresClient = sql;
   ({ default: worker } = await import("../dist/server/index.js"));
-  adminCookie = await login("test-admin", "admin-test-password");
+  adminCookie = await login("test-admin", process.env.INITIAL_ADMIN_PASSWORD);
   const health = await api("/api/health");
   assert.equal(health.status, 200);
   version = (await health.json()).version;
@@ -84,7 +84,7 @@ after(async () => {
 });
 
 test("initial login creates exactly one administrator and stores only a token hash", async () => {
-  const cookie = await login(" TEST-ADMIN ", "admin-test-password");
+  const cookie = await login(" TEST-ADMIN ", process.env.INITIAL_ADMIN_PASSWORD);
   const [row] = await sql`SELECT count(*)::int AS count FROM users WHERE username = 'test-admin'`;
   assert.equal(row.count, 1);
   const token = cookie.slice(cookie.indexOf("=") + 1);
@@ -129,7 +129,7 @@ test("logout deletes the session and expires the browser cookie", async () => {
 });
 
 test("login returns a non-cacheable Bearer token with the same lifetime and value as its cookie", async () => {
-  const response = await api("/api/auth/login", { method: "POST", json: { username: "test-admin", password: "admin-test-password" } });
+  const response = await api("/api/auth/login", { method: "POST", json: { username: "test-admin", password: process.env.INITIAL_ADMIN_PASSWORD } });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(response.headers.get("pragma"), "no-cache");
