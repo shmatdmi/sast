@@ -19,7 +19,7 @@ const bases = new Map([...createHttpRules(), ...createFrameworkRules(), ...creat
 const expected = { javascript: 30000, python: 30000, php: 4000, ruby: 4000, groovy: 800, perl: 800, r: 400 };
 
 test("70000 distinct additions preserve the released 170036-rule catalog", () => {
-  assert.equal(ruleCount, 200000);
+  assert.equal(ruleCount, 200007);
   assert.equal(rules.length, 70000);
   assert.equal(new Set(rules.map(rule => rule.id)).size, 70000);
   assert.equal(new Set(rules.map(rule => `${rule.languages}:${rule.pattern}`)).size, 70000);
@@ -27,7 +27,7 @@ test("70000 distinct additions preserve the released 170036-rule catalog", () =>
   const signatures = new Set(all.slice(0, 170036).map(rule => `${rule.languages}:${rule.pattern}`));
   for (const rule of rules) assert.ok(!signatures.has(`${rule.languages}:${rule.pattern}`), rule.id);
   const retained = rules.filter((_, index) => (index * 27929) % 70000 < 29964);
-  assert.deepEqual(all.slice(170036).map(rule => rule.id), retained.map(rule => rule.id));
+  assert.deepEqual(all.slice(170036, 200000).map(rule => rule.id), retained.map(rule => rule.id));
   assert.equal(createRuleSnapshot(all.slice(0, 170036)).contentHash, "a504505b0e101826301e24c2aed1b46026a92bc9fabe28e5d9d8bd8d405c48a6");
 });
 

@@ -8,12 +8,12 @@ test("compact catalog retains its base and distributes transforms across languag
   const catalog = getStaticRules();
   const transforms = createTransformRules();
   const selected = transforms.filter((_, i) => (i * 27929) % 70000 < 29964);
-  assert.equal(ruleCount, 200000);
+  assert.equal(ruleCount, 200007);
   assert.equal(new Set(catalog.map(rule => rule.id)).size, ruleCount);
   assert.equal(createRuleSnapshot(catalog.slice(0, 170036)).contentHash, "a504505b0e101826301e24c2aed1b46026a92bc9fabe28e5d9d8bd8d405c48a6");
-  assert.deepEqual(catalog.slice(170036).map(rule => rule.id), selected.map(rule => rule.id));
+  assert.deepEqual(catalog.slice(170036, 200000).map(rule => rule.id), selected.map(rule => rule.id));
   assert.deepEqual(new Set(selected.map(rule => rule.languages[0])), new Set(["javascript", "python", "php", "ruby", "groovy", "perl", "r"]));
-  assert.equal(createRuleSnapshot(catalog).contentHash, "04623cf54aff475f08952bd100f01e3cd58b535d0e5b0cc66b965f8e97bd04bb");
+  assert.equal(createRuleSnapshot(catalog.slice(0, 200000)).contentHash, "04623cf54aff475f08952bd100f01e3cd58b535d0e5b0cc66b965f8e97bd04bb");
   assert.ok(scanCode("eval(req.query.value)", "app.js").findings.length > 0);
 });
 

@@ -24,7 +24,7 @@ const bases = new Map([...createHttpRules(), ...createFrameworkRules(), ...creat
 const expected = { javascript: 60000, python: 60000, php: 8000, ruby: 8000, groovy: 1600, perl: 1600, r: 764 };
 
 test("exactly 380000 rules with 139964 distinct additions preserve the full parent catalog", () => {
-  assert.equal(ruleCount, 200000);
+  assert.equal(ruleCount, 200007);
   assert.equal(rules.length, 139964);
   assert.equal(new Set(all.map(rule => rule.id)).size, 380000);
   const signatures = new Set(all.slice(0, 240036).map(rule => `${rule.languages}:${rule.pattern}`));

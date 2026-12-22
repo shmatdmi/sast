@@ -9,6 +9,7 @@ import { createExpressionRules, getExpressionRuleApi } from "./sast-rules-expres
 import { createCoverageRules } from "./sast-rules-coverage.ts";
 import { createWave23Rules, getWave23RuleApi } from "./sast-rules-wave23.ts";
 import { createTransformRules, getTransformRuleApi, getTransformRuleTokens } from "./sast-rules-transforms.ts";
+import { createNewLanguageRules } from "./sast-rules-new-languages.ts";
 import { languageByExtension } from "./sast-languages.ts";
 export { languageLabels, supportedLanguageCount } from "./sast-languages.ts";
 
@@ -49,8 +50,13 @@ export type ScanResult = {
   durationMs: number;
   summary: ScanSummary;
   findings: Finding[];
+  /** The findings and summary contain only the retained portion of the report. */
+  findingsTruncated?: boolean;
   filesScanned?: number;
 };
+
+export const MAX_REPORTED_FINDINGS = 1000;
+export const MAX_FINDINGS_PER_RULE = 20;
 
 export type Rule = {
   id: string;
@@ -585,23 +591,32 @@ export function detectLanguage(filename: string, code: string): string {
   return "unknown";
 }
 
-rules.push(...createExtendedRules(ALL));
-rules.push(...createExpansionRules(ALL));
-rules.push(...createAdditionalRules());
-rules.push(...createAdvancedRules());
-rules.push(...createHttpRules());
-rules.push(...createFrameworkRules());
-rules.push(...createComposedRules());
-rules.push(...createExpressionRules());
-rules.push(...createCoverageRules());
-rules.push(...createWave23Rules());
+// Passing a large rule pack as function arguments overflows browser worker stacks.
+function appendRules(pack: Rule[]) {
+  for (const rule of pack) rules.push(rule);
+}
+appendRules(createExtendedRules(ALL));
+appendRules(createExpansionRules(ALL));
+appendRules(createAdditionalRules());
+appendRules(createAdvancedRules());
+appendRules(createHttpRules());
+appendRules(createFrameworkRules());
+appendRules(createComposedRules());
+appendRules(createExpressionRules());
+appendRules(createCoverageRules());
+appendRules(createWave23Rules());
 // Preserve the original catalog and select transform variants across all languages.
-rules.push(...createTransformRules(29964));
+appendRules(createTransformRules(29964));
+appendRules(createNewLanguageRules());
 
 export const ruleCount = rules.length;
 export const staticRuleIds: readonly string[] = rules.map((rule) => rule.id);
 
 // Index the immutable catalog once. Absent APIs skip entire HTTP/framework groups.
+export function getSecretRules(): Rule[] {
+  return rules.filter((rule) => rule.category === "secrets" || rule.id === "SEC001" || rule.id === "SEC002");
+}
+
 const ruleOrder = new Map(rules.map((rule, index) => [rule.id, index]));
 const ruleGroupsByLanguage = new Map<string, Map<string, Rule[]>>();
 for (const rule of rules) {
@@ -634,8 +649,12 @@ function calculateScore(findings: Finding[]): number {
 /** Physical source lines, including blanks/comments, without a phantom line after EOF. */
 export function countSourceLines(code: string): number {
   if (!code.length) return 0;
-  const normalized = code.replace(/\r\n?/g, "\n");
-  return normalized.split("\n").length - (normalized.endsWith("\n") ? 1 : 0);
+  let count = 0;
+  for (let index = 0; index < code.length; index += 1) {
+    if (code[index] === "\r") { count += 1; if (code[index + 1] === "\n") index += 1; }
+    else if (code[index] === "\n") count += 1;
+  }
+  return count + (code.endsWith("\n") || code.endsWith("\r") ? 0 : 1);
 }
 
 // These cases are syntactically distinct from the risks described by the
@@ -654,18 +673,40 @@ function isBenignRuleMatch(ruleId: string, line: string, match: RegExpExecArray)
   return false;
 }
 
-export function scanCode(code: string, filename = "code.txt", selectedLanguage = "auto"): ScanResult {
+export function scanCode(code: string, filename = "code.txt", selectedLanguage = "auto", findingLimit = MAX_REPORTED_FINDINGS): ScanResult {
   const started = performance.now();
+  const perRuleLimit = code.length > 1024 * 1024 ? MAX_FINDINGS_PER_RULE : MAX_REPORTED_FINDINGS;
   const language = selectedLanguage === "auto" ? detectLanguage(filename, code) : selectedLanguage;
   const normalizedCode = code.replace(/\r\n?/g, "\n");
   const lines = normalizedCode.split("\n");
   const findings: Finding[] = [];
   const findingPositions = new Set<string>();
+  const findingCweLines = new Set<string>();
+  const ruleFindingCounts = new Map<string, number>();
+  let findingsTruncated = false;
   const lineOffsets: number[] = [];
   let lineOffset = 0;
   for (const line of lines) {
     lineOffsets.push(lineOffset);
     lineOffset += line.length + 1;
+  }
+
+  // For highly repetitive generated files, retain a bounded set of positions
+  // per distinct line. Every distinct line is still checked against each rule.
+  let repeatedLines: Map<string, { positions: number[]; count: number }> | undefined;
+  if (lines.length > 1000 && new Set(lines.slice(0, 1000)).size <= 128) {
+    repeatedLines = new Map();
+    for (let index = 0; index < lines.length; index += 1) {
+      const line = lines[index];
+      let group = repeatedLines.get(line);
+      if (!group) {
+        if (repeatedLines.size >= 128) { repeatedLines = undefined; break; }
+        group = { positions: [], count: 0 };
+        repeatedLines.set(line, group);
+      }
+      group.count += 1;
+      if (group.positions.length <= MAX_REPORTED_FINDINGS) group.positions.push(index);
+    }
   }
 
   const positionAt = (offset: number) => {
@@ -680,11 +721,17 @@ export function scanCode(code: string, filename = "code.txt", selectedLanguage =
   };
 
   const pushFinding = (rule: Rule, offset: number, matchedText = "") => {
+    if (findings.length >= findingLimit || (ruleFindingCounts.get(rule.id) ?? 0) >= perRuleLimit) {
+      findingsTruncated = true;
+      return;
+    }
     const position = positionAt(offset);
     const sourceLine = lines[position.line - 1] ?? matchedText;
     const findingKey = `${rule.id}\0${position.line}\0${position.column}`;
     if (findingPositions.has(findingKey)) return;
     findingPositions.add(findingKey);
+    findingCweLines.add(`${rule.cwe}\0${position.line}`);
+    ruleFindingCounts.set(rule.id, (ruleFindingCounts.get(rule.id) ?? 0) + 1);
     findings.push({
       id: rule.id + "-" + position.line + "-" + position.column,
       ruleId: rule.id,
@@ -705,9 +752,14 @@ export function scanCode(code: string, filename = "code.txt", selectedLanguage =
   };
 
   const compactCode = normalizedCode.replace(/\s+/g, "");
+  const tokenPresence = new Map<string, boolean>();
+  const hasToken = (token: string) => {
+    if (!tokenPresence.has(token)) tokenPresence.set(token, compactCode.includes(token));
+    return tokenPresence.get(token)!;
+  };
   const activeRules = [...(ruleGroupsByLanguage.get(language) ?? new Map<string, Rule[]>())]
     .flatMap(([api, group]) => !api || normalizedCode.includes(api) ? group : [])
-    .filter(rule => (getTransformRuleTokens(rule.id) ?? []).every(token => compactCode.includes(token)))
+    .filter(rule => (getTransformRuleTokens(rule.id) ?? []).every(hasToken))
     .sort((left, right) => ruleOrder.get(left.id)! - ruleOrder.get(right.id)!);
   for (const rule of activeRules) {
     // JS013 needs this bracketed input before its variable-name expression can
@@ -726,13 +778,46 @@ export function scanCode(code: string, filename = "code.txt", selectedLanguage =
 
     let offset = 0;
     const matcher = new RegExp(rule.pattern.source, rule.pattern.flags.replace("g", ""));
-    let previousMiss: string | undefined;
+    if (repeatedLines && !matcher.sticky && !rule.exclude?.global && !rule.exclude?.sticky) {
+      const matches: Array<{ index: number; match: RegExpExecArray }> = [];
+      for (const [line, group] of repeatedLines) {
+        let match = matcher.exec(line);
+        if (!match || rule.exclude?.test(line)) continue;
+        if (isBenignRuleMatch(rule.id, line, match)) {
+          const remaining = new RegExp(rule.pattern.source, rule.pattern.flags.replace("g", "") + "g");
+          remaining.lastIndex = match.index + 1;
+          match = null;
+          let next: RegExpExecArray | null;
+          while ((next = remaining.exec(line))) {
+            if (!isBenignRuleMatch(rule.id, line, next)) { match = next; break; }
+            if (!next[0].length) remaining.lastIndex++;
+          }
+          if (!match) continue;
+        }
+        if (findings.length >= findingLimit || (ruleFindingCounts.get(rule.id) ?? 0) >= perRuleLimit) {
+          findingsTruncated = true;
+          continue;
+        }
+        if (group.count > group.positions.length) findingsTruncated = true;
+        for (const index of group.positions) matches.push({ index, match });
+      }
+      matches.sort((a, b) => a.index - b.index);
+      for (const { index, match } of matches) {
+        pushFinding(rule, lineOffsets[index] + match.index, match[0]);
+        if ((findings.length >= findingLimit || (ruleFindingCounts.get(rule.id) ?? 0) >= perRuleLimit) && findingsTruncated) break;
+      }
+      continue;
+    }
+    // Generated files often repeat a small set of non-adjacent lines. Cache
+    // regex results for a bounded set without changing matching semantics.
+    const lineMatches = new Map<string, RegExpExecArray | null>();
     lines.forEach((line) => {
-      // Adjacent identical lines often occur in generated and minified input.
-      // A non-sticky regex cannot match a line it just rejected.
-      if (matcher.sticky || line !== previousMiss) {
-        const match = matcher.exec(line);
-        previousMiss = !matcher.sticky && !match ? line : undefined;
+      {
+        let match = matcher.sticky ? undefined : lineMatches.get(line);
+        if (match === undefined) {
+          match = matcher.exec(line);
+          if (!matcher.sticky && lineMatches.size < 128) lineMatches.set(line, match);
+        }
         if (match && !rule.exclude?.test(line)) {
           if (!isBenignRuleMatch(rule.id, line, match)) pushFinding(rule, offset + match.index, match[0]);
           else {
@@ -797,7 +882,7 @@ export function scanCode(code: string, filename = "code.txt", selectedLanguage =
         references: ["https://cwe.mitre.org/data/definitions/" + sink.cwe.replace("CWE-", "") + ".html"],
         category: sink.category,
       };
-      if (!findings.some((item) => item.cwe === sink.cwe && item.line === sinkIndex + 1)) {
+      if (!findingCweLines.has(`${sink.cwe}\0${sinkIndex + 1}`)) {
         pushFinding(pseudoRule, lineOffsets[sinkIndex] + Math.max(0, candidate.search(sink.pattern)));
       }
       break;
@@ -820,12 +905,18 @@ export function scanCode(code: string, filename = "code.txt", selectedLanguage =
     durationMs: Math.max(1, Math.round(performance.now() - started)),
     summary,
     findings,
+    ...(findingsTruncated ? { findingsTruncated: true } : {}),
   };
 }
 
 export function scanFiles(files: Array<{ name: string; code: string }>): ScanResult {
   const started = performance.now();
-  const results = files.map((file) => scanCode(file.code, file.name, "auto"));
+  let remaining = MAX_REPORTED_FINDINGS;
+  const results = files.map((file) => {
+    const result = scanCode(file.code, file.name, "auto", remaining);
+    remaining -= result.findings.length;
+    return result;
+  });
   const findings = results.flatMap((result, fileIndex) => result.findings.map((finding) => ({
     ...finding, id: `${fileIndex}-${finding.id}`, filename: files[fileIndex].name,
   })));
@@ -841,5 +932,6 @@ export function scanFiles(files: Array<{ name: string; code: string }>): ScanRes
     language: languages.size === 1 ? results[0]?.language ?? "unknown" : "multiple",
     scannedLines: results.reduce((total, result) => total + result.scannedLines, 0),
     durationMs: Math.max(1, Math.round(performance.now() - started)), summary, findings, filesScanned: files.length,
+    ...(results.some((result) => result.findingsTruncated) ? { findingsTruncated: true } : {}),
   };
 }

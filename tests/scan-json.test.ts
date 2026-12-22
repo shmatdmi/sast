@@ -67,10 +67,13 @@ test("normalizes paths and accepts empty files and explicitly supplied tests", (
 });
 
 test("enforces UTF-8 byte limits and file count", () => {
-  assert.throws(() => parseScanJson({ ...payload(), files: [{ name: "a.js", code: "я".repeat(524289) }] }), inputError(413));
+  assert.throws(() => parseScanJson({ ...payload(), files: [{ name: "a.js", code: "я".repeat(50 * 1024 * 1024 + 1) }] }), inputError(413));
   assert.equal(parseScanJson({ ...payload(), files: [{ name: "a.js", code: "a".repeat(1024 * 1024) }] }).files[0].size, 1024 * 1024);
+  const hundredMiB = "a".repeat(100 * 1024 * 1024);
+  const atLimit = parseScanJson({ ...payload(), files: [{ name: "one.js", code: hundredMiB }, { name: "two.js", code: hundredMiB }] });
+  assert.equal(atLimit.files.reduce((total, file) => total + file.size, 0), 200 * 1024 * 1024);
   assert.throws(() => parseScanJson({ ...payload(), files: Array.from({ length: 501 }, (_, i) => ({ name: `${i}.js`, code: "" })) }), inputError(413));
-  assert.throws(() => parseScanJson({ ...payload(), files: Array.from({ length: 21 }, (_, i) => ({ name: `${i}.js`, code: "a".repeat(1024 * 1024) })) }), inputError(413));
+  assert.throws(() => parseScanJson({ ...payload(), files: Array.from({ length: 201 }, (_, i) => ({ name: `${i}.js`, code: "a".repeat(1024 * 1024) })) }), inputError(413));
 });
 
 test("bounds request body even with missing or understated Content-Length", async () => {

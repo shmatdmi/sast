@@ -120,6 +120,13 @@
       "when": 1795564800000,
       "tag": "0016_compact_rule_catalog_200000",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797744766669,
+      "tag": "0017_new_languages",
+      "breakpoints": true
     }
   ]
 }

@@ -26,14 +26,15 @@ function parsePayload(value: unknown) {
     || !metrics || !countFields.every((field) => isCount(metrics[field]))
     || typeof metrics.duplicationPercent !== "number" || !Number.isFinite(metrics.duplicationPercent) || metrics.duplicationPercent < 0
     || !counts || !["bug", "vulnerability", "code_smell"].every((field) => isCount(counts[field]))
-    || !Array.isArray(issues) || issues.length > 10_000) return null;
+    || !Array.isArray(issues) || issues.length > 10_000
+    || (result.issuesOmitted !== undefined && !isCount(result.issuesOmitted))) return null;
   for (const item of issues) {
     if (!item || typeof item !== "object") return null;
     const issue = item as Record<string, unknown>;
     if (typeof issue.id !== "string" || typeof issue.file !== "string" || typeof issue.message !== "string" || typeof issue.rule !== "string"
       || !issueTypes.has(String(issue.type)) || !severities.has(String(issue.severity)) || !isCount(issue.line) || !isCount(issue.effortMinutes)) return null;
   }
-  return { projectName: payload.projectName.trim(), release: payload.release, gate: result.gate, rating: String(result.rating), metrics, counts, issues };
+  return { projectName: payload.projectName.trim(), release: payload.release, gate: result.gate, rating: String(result.rating), metrics, counts, issues, issuesOmitted: result.issuesOmitted as number | undefined };
 }
 
 export async function POST(request: Request) {
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
     const created = await getDb().transaction(async (tx) => {
       const [run] = await tx.insert(sonarScanRuns).values({
         projectName: payload.projectName, release: payload.release, gate: payload.gate, rating: payload.rating,
-        metrics: payload.metrics as never, counts: payload.counts as never,
+        metrics: { ...payload.metrics, ...(payload.issuesOmitted ? { issuesOmitted: payload.issuesOmitted } : {}) } as never, counts: payload.counts as never,
         startedAt: new Date(metadata.startedAt), commitHash: metadata.commitHash,
       }).returning({ id: sonarScanRuns.id, createdAt: sonarScanRuns.createdAt, startedAt: sonarScanRuns.startedAt, commitHash: sonarScanRuns.commitHash });
       if (payload.issues.length) await tx.insert(sonarScanIssues).values(payload.issues.map((value) => {

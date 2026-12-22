@@ -5,7 +5,7 @@ import { scanFindings } from "../../../db/schema";
 import { requireApiUser } from "../../lib/auth";
 import { parseScanMetadata, ScanMetadataError } from "../../lib/scan-metadata";
 
-type ScanPayload = { projectName?: unknown; release?: unknown; startedAt?: unknown; commitHash?: unknown; language?: unknown; scannedLines?: unknown; durationMs?: unknown; filesScanned?: unknown; summary?: unknown; findings?: unknown };
+type ScanPayload = { projectName?: unknown; release?: unknown; startedAt?: unknown; commitHash?: unknown; language?: unknown; scannedLines?: unknown; durationMs?: unknown; filesScanned?: unknown; summary?: unknown; findings?: unknown; findingsTruncated?: unknown };
 const summaryFields = ["total", "critical", "high", "medium", "low", "info", "score"] as const;
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const RELEASE_PATTERN = /^[A-Za-z]{2,4}-(?:[1-9][0-9]{0,3})$/;
@@ -19,12 +19,13 @@ function parsePayload(value: unknown) {
     || !isCount(payload.scannedLines) || !isCount(payload.durationMs)
     || (payload.filesScanned !== undefined && !isCount(payload.filesScanned))
     || !payload.summary || typeof payload.summary !== "object"
-    || !Array.isArray(payload.findings) || payload.findings.length > 10_000) return null;
+    || !Array.isArray(payload.findings) || payload.findings.length > 10_000
+    || (payload.findingsTruncated !== undefined && typeof payload.findingsTruncated !== "boolean")) return null;
   const summary = payload.summary as Record<string, unknown>;
   if (!summaryFields.every((field) => isCount(summary[field])) || (summary.score as number) > 100) return null;
   const validSummary = summary as Record<(typeof summaryFields)[number], number>;
   return {
-    projectName: payload.projectName.trim(), release: payload.release, findings: payload.findings,
+    projectName: payload.projectName.trim(), release: payload.release, findings: payload.findings, findingsTruncated: payload.findingsTruncated === true,
     summary: { language: payload.language, scannedLines: payload.scannedLines, durationMs: payload.durationMs,
       filesScanned: payload.filesScanned ?? 1, total: validSummary.total, critical: validSummary.critical,
       high: validSummary.high, medium: validSummary.medium, low: validSummary.low, info: validSummary.info, score: validSummary.score },
@@ -49,7 +50,8 @@ export async function POST(request: Request) {
         durationMs: payload.summary.durationMs, filesScanned: payload.summary.filesScanned,
         startedAt: new Date(metadata.startedAt), commitHash: metadata.commitHash,
         summary: { total: payload.summary.total, critical: payload.summary.critical, high: payload.summary.high,
-          medium: payload.summary.medium, low: payload.summary.low, info: payload.summary.info, score: payload.summary.score },
+          medium: payload.summary.medium, low: payload.summary.low, info: payload.summary.info, score: payload.summary.score,
+          ...(payload.findingsTruncated ? { findingsTruncated: true } : {}) },
       }).returning({ id: scanRuns.id, createdAt: scanRuns.createdAt, startedAt: scanRuns.startedAt, commitHash: scanRuns.commitHash });
       if (payload.findings.length) await tx.insert(scanFindings).values(payload.findings.map((item) => {
         const finding = item as Record<string, unknown>;
@@ -85,7 +87,7 @@ export async function GET(request: Request) {
     const [scan] = await db.select().from(scanRuns).where(eq(scanRuns.id, id)).limit(1);
     if (!scan) return Response.json({ error: "Scan not found" }, { status: 404 });
     const storedFindings = await db.select().from(scanFindings).where(eq(scanFindings.scanRunId, id));
-    return Response.json({ ...scan, findings: storedFindings.map((finding) => ({
+    return Response.json({ ...scan, findingsTruncated: scan.summary.findingsTruncated === true, findings: storedFindings.map((finding) => ({
       id: finding.findingId, ruleId: finding.ruleId, title: finding.title, description: finding.description,
       severity: finding.severity, cwe: finding.cwe, owasp: finding.owasp, confidence: finding.confidence,
       line: finding.line, column: finding.column, snippet: finding.snippet, recommendation: finding.recommendation,

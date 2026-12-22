@@ -1,0 +1,115 @@
+{
+  "uid": "sast-logs",
+  "title": "SAST — логи",
+  "schemaVersion": 39,
+  "version": 1,
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "tags": [
+    "sast",
+    "logs"
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "События в секунду",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "weather-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (component) (rate({job=\"sast\"}[$__interval]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "weather-loki"
+          },
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 2,
+      "title": "Ошибки приложения",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "weather-loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({job=\"sast\",component=\"app\"} |~ \"(?i)error|failed|exception\" [$__interval]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "weather-loki"
+          },
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "description": "Поиск по тексту логов, не гарантирует обнаружение всех ошибок."
+    },
+    {
+      "id": 3,
+      "title": "Логи SAST",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "weather-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 24,
+        "h": 16
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{job=\"sast\"}",
+          "datasource": {
+            "type": "loki",
+            "uid": "weather-loki"
+          },
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "description": "Логи приложения и Nginx. Параметры запроса в Nginx удаляются при сборе; IP-адреса могут присутствовать."
+    }
+  ]
+}

@@ -1,0 +1,580 @@
+{
+  "uid": "sast-application",
+  "title": "SAST — прикладной мониторинг",
+  "schemaVersion": 39,
+  "version": 1,
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "tags": [
+    "sast"
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Контейнер приложения доступен",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ffp3nn0z0phc0c"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max((time() - container_last_seen{name=~\"codesentry-sast-app-.*\"}) < bool 60) or vector(0)",
+          "legendFormat": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ffp3nn0z0phc0c"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "description": "1 — контейнер наблюдается cAdvisor; это не проверка HTTP и базы данных."
+    },
+    {
+      "id": 2,
+      "title": "Завершённые сканирования",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sast-postgres"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT count(created_at) AS value FROM public.scan_runs WHERE $__timeFilter(created_at) AND status = 'completed'",
+          "format": "table",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sast-postgres"
+          },
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "description": "По сохранённым результатам за выбранный период. Ошибочные и несохранённые попытки не учитываются."
+    },
+    {
+      "id": 3,
+      "title": "Средняя длительность сканирования",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sast-postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT coalesce(avg(duration_ms), 0) / 1000.0 AS value FROM public.scan_runs WHERE $__timeFilter(created_at) AND status = 'completed'",
+          "format": "table",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sast-postgres"
+          },
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 4,
+      "title": "Просканировано файлов",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sast-postgres"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT coalesce(sum(files_scanned), 0) AS value FROM public.scan_runs WHERE $__timeFilter(created_at) AND status = 'completed'",
+          "format": "table",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sast-postgres"
+          },
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 5,
+      "title": "Сканирования по времени",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sast-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT $__timeGroupAlias(created_at, '$__interval'), count(created_at) AS scans FROM public.scan_runs WHERE $__timeFilter(created_at) AND status = 'completed' GROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sast-postgres"
+          },
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 6,
+      "title": "Находки по критичности",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sast-postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT $__timeGroupAlias(created_at, '$__interval'), coalesce(sum((summary->>'critical')::bigint),0) AS critical, coalesce(sum((summary->>'high')::bigint),0) AS high, coalesce(sum((summary->>'medium')::bigint),0) AS medium, coalesce(sum((summary->>'low')::bigint),0) AS low, coalesce(sum((summary->>'info')::bigint),0) AS info FROM public.scan_runs WHERE $__timeFilter(created_at) AND status = 'completed' GROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sast-postgres"
+          },
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "description": "Сумма находок в сохранённых отчётах; повторные сканирования могут содержать одни и те же находки."
+    },
+    {
+      "id": 7,
+      "title": "Длительность сканирований",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sast-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT $__timeGroupAlias(created_at, '$__interval'), avg(duration_ms) / 1000.0 AS seconds FROM public.scan_runs WHERE $__timeFilter(created_at) AND status = 'completed' GROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sast-postgres"
+          },
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 8,
+      "title": "Нагрузка CPU приложения",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ffp3nn0z0phc0c"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(container_cpu_usage_seconds_total{name=~\"codesentry-sast-app-.*\"}[$__rate_interval]))",
+          "legendFormat": "CPU",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ffp3nn0z0phc0c"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "cores"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 9,
+      "title": "Память приложения",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ffp3nn0z0phc0c"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 12,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(container_memory_working_set_bytes{name=~\"codesentry-sast-app-.*\"})",
+          "legendFormat": "Память",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ffp3nn0z0phc0c"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 10,
+      "title": "HTTP-ответы по коду",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "weather-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status) (rate({job=\"sast\",component=\"nginx\"} | regexp \"\\\" (?P<status>[1-5][0-9][0-9]) \" [$__interval]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "weather-loki"
+          },
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "По access-логам Nginx; включает запросы к прокси и статике."
+    },
+    {
+      "id": 11,
+      "title": "HTTP-ошибки 5xx",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "weather-loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate({job=\"sast\",component=\"nginx\"} | regexp \"\\\" (?P<status>5[0-9][0-9]) \" [$__interval]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "weather-loki"
+          },
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Ошибки, записанные в access-лог Nginx."
+    },
+    {
+      "id": 12,
+      "title": "Проверено строк",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sast-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT coalesce(sum(scanned_lines), 0) AS value FROM public.scan_runs WHERE $__timeFilter(created_at) AND status = 'completed'",
+          "format": "table",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sast-postgres"
+          },
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 13,
+      "title": "Находки critical и high",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sast-postgres"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 28,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT coalesce(sum(coalesce((summary->>'critical')::bigint, 0) + coalesce((summary->>'high')::bigint, 0)), 0) AS value FROM public.scan_runs WHERE $__timeFilter(created_at) AND status = 'completed'",
+          "format": "table",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sast-postgres"
+          },
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "description": "Сумма по отчётам за выбранный период, не число уникальных уязвимостей."
+    },
+    {
+      "id": 14,
+      "title": "Все находки в отчётах",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sast-postgres"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT coalesce(sum((summary->>'total')::bigint), 0) AS value FROM public.scan_runs WHERE $__timeFilter(created_at) AND status = 'completed'",
+          "format": "table",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sast-postgres"
+          },
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 15,
+      "title": "Последнее сканирование",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sast-postgres"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 28,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT extract(epoch from max(created_at)) * 1000 AS value FROM public.scan_runs WHERE status = 'completed'",
+          "format": "table",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sast-postgres"
+          },
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeAsIso"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Последнее сохранённое сканирование за всё время."
+    },
+    {
+      "id": 16,
+      "title": "Сканирования по языкам",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "sast-postgres"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT language AS \"Язык\", count(created_at) AS \"Сканирования\", coalesce(sum(scanned_lines), 0) AS \"Строки\", round(avg(duration_ms) / 1000.0, 2) AS \"Среднее, с\" FROM public.scan_runs WHERE $__timeFilter(created_at) AND status = 'completed' GROUP BY language ORDER BY count(created_at) DESC LIMIT 10",
+          "format": "table",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "sast-postgres"
+          },
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "description": "До 10 языков с наибольшим числом сохранённых сканирований."
+    },
+    {
+      "id": 17,
+      "title": "HTTP-ошибки 4xx",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "weather-loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate({job=\"sast\",component=\"nginx\"} | regexp \"\\\" (?P<status>4[0-9][0-9]) \" [$__interval]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "weather-loki"
+          },
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Ответы 4xx, записанные в access-лог Nginx."
+    }
+  ]
+}

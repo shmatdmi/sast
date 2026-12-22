@@ -23,6 +23,8 @@ export const supportedLanguages = [
   { id: "groovy", label: "Groovy", extensions: ["groovy", "gvy", "gy", "gsh"] },
   { id: "perl", label: "Perl", extensions: ["pl", "pm", "psgi"] },
   { id: "r", label: "R", extensions: ["r", "rmd"] },
+  { id: "solidity", label: "Solidity", extensions: ["sol"] },
+  { id: "zig", label: "Zig", extensions: ["zig"] },
 ] as const;
 
 export const supportedLanguageCount = supportedLanguages.length;

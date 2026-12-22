@@ -1,0 +1,36 @@
+// Collect only the SAST application and reverse proxy containers.
+discovery.docker "sast" {
+  host = "unix:///var/run/docker.sock"
+  filter {
+    name = "name"
+    values = ["^/codesentry-sast-(app|nginx)-[0-9]+$"]
+  }
+}
+discovery.relabel "sast" {
+  targets = discovery.docker.sast.targets
+  rule {
+    target_label = "job"
+    replacement = "sast"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex = "^/codesentry-sast-(app|nginx)-[0-9]+$"
+    target_label = "component"
+    replacement = "$1"
+  }
+}
+loki.source.docker "sast" {
+  host = "unix:///var/run/docker.sock"
+  targets = discovery.relabel.sast.output
+  forward_to = [loki.process.sast.receiver]
+}
+loki.process "sast" {
+  stage.match {
+    selector = "{component=\"nginx\"}"
+    stage.replace {
+      expression = "(\\?[^ ]*)"
+      replace = "?REDACTED"
+    }
+  }
+  forward_to = [loki.write.local.receiver]
+}

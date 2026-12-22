@@ -104,7 +104,7 @@ export const userAuditLog = pgTable("user_audit_log", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index("user_audit_log_created_at_idx").on(table.createdAt)]);
 
-export type StoredScanSummary = { total: number; critical: number; high: number; medium: number; low: number; info: number; score: number };
+export type StoredScanSummary = { total: number; critical: number; high: number; medium: number; low: number; info: number; score: number; findingsTruncated?: boolean };
 
 export const scanRuns = pgTable("scan_runs", {
   id: uuid("id").defaultRandom().primaryKey(),

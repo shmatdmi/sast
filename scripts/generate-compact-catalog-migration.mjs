@@ -1,7 +1,8 @@
 import { writeFileSync } from "node:fs";
+import { getStaticRules } from "../app/lib/sast-engine.ts";
 import { createRuleSnapshot } from "./lib/sast-rule-seed.mjs";
 
-const snapshot = createRuleSnapshot();
+const snapshot = createRuleSnapshot(getStaticRules().slice(0, 200000));
 if (snapshot.entries.length !== 200000) throw new Error("Expected exactly 200000 rules");
 
 const sql = `-- Retain the 170036-rule catalog and a distributed selection of transforms.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { scanCodeQuality } from "../app/lib/sonar-lite.ts";
+import { MAX_SONAR_ISSUES, scanCodeQuality } from "../app/lib/sonar-lite.ts";
 
 test("calculates quality metrics and fails the gate for serious issues", () => {
   const result = scanCodeQuality([{ name: "api.js", code: [
@@ -104,4 +104,15 @@ test("quality gate distinguishes complexity and duplication boundary values", ()
   assert.equal(scanCodeQuality([{ name: "boundary.js", code: [...tenLines, tenLines[0]].join("\n") }]).metrics.duplicationPercent, 10);
   assert.equal(scanCodeQuality([{ name: "boundary.js", code: [...tenLines, tenLines[0]].join("\n") }]).gate, "passed");
   assert.equal(scanCodeQuality([{ name: "over.js", code: [...tenLines, tenLines[0], tenLines[0]].join("\n") }]).gate, "failed");
+});
+
+test("large numbers of findings preserve totals and quality ratings after the report limit", () => {
+  const repeated = "console.log(value);\n".repeat(MAX_SONAR_ISSUES + 1);
+  const result = scanCodeQuality([{ name: "app.js", code: `${repeated}eval(input);` }]);
+  assert.equal(result.issues.length, MAX_SONAR_ISSUES);
+  assert.equal(result.issuesOmitted, 2);
+  assert.deepEqual(result.counts, { bug: 0, vulnerability: 1, code_smell: MAX_SONAR_ISSUES + 1 });
+  assert.equal(result.metrics.debtMinutes, (MAX_SONAR_ISSUES + 1) * 5 + 30);
+  assert.equal(result.gate, "failed");
+  assert.equal(result.rating, "E");
 });

@@ -13,7 +13,7 @@ export async function saveScanResult(projectName: string, release: string, resul
       scannedLines: result.scannedLines,
       durationMs: result.durationMs,
       filesScanned: result.filesScanned ?? 1,
-      summary: result.summary,
+      summary: { ...result.summary, ...(result.findingsTruncated ? { findingsTruncated: true } : {}) },
       startedAt: metadata.startedAt ? new Date(metadata.startedAt) : null,
       commitHash: metadata.commitHash,
     }).returning({ id: scanRuns.id, createdAt: scanRuns.createdAt, startedAt: scanRuns.startedAt, commitHash: scanRuns.commitHash });

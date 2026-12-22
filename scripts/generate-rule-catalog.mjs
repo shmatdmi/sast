@@ -10,7 +10,7 @@ import { transformExpressionRuleCount } from "../app/lib/sast-rules-transform-ex
 
 writeFileSync(new URL("../docs/security-rules-transform-expressions.md", import.meta.url), `# Каталог из ${ruleCount} правил
 
-Новый пакет добавляет ${transformExpressionRuleCount} статических определений к прежним 240036. Это конкретные сочетания API, источника, строкового преобразования и конкатенации, а не новые классы уязвимостей. Общий охват сохраняется: 23 языка и формата.
+Новый пакет добавляет ${transformExpressionRuleCount} статических определений к прежним 240036. Это конкретные сочетания API, источника, строкового преобразования и конкатенации, а не новые классы уязвимостей. На момент его добавления охват составлял 23 языка и формата.
 
 Исходник: app/lib/sast-rules-transform-expressions.ts. Стабильные ID: TX_PREFIX_XFORM_* и TX_SUFFIX_XFORM_*. Обнаруживаются строковый префикс или суффикс вокруг преобразованного недоверенного ввода в первом аргументе опасной операции. Используются + в JavaScript/TypeScript, Python, Ruby и Groovy, точка в PHP и Perl, paste0() в R.
 
@@ -253,7 +253,7 @@ writeFileSync(new URL("../docs/security-rules-expressions.md", import.meta.url),
 
 writeFileSync(new URL("../docs/security-rules-transforms.md", import.meta.url), `# Ещё 70000 сигнатур строковых преобразований
 
-Текущий каталог: **${ruleCount} определений**, охват — 23 языка и формата.
+Текущий каталог: **${ruleCount} определений**, охват — 25 языков и форматов.
 Модуль app/lib/sast-rules-transforms.ts добавляет ровно 70000 уникальных определений после исторических 170036; их порядок, метаданные и хеш сохранены.
 
 | Язык | Преобразования | Добавлено |

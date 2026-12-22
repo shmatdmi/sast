@@ -1,7 +1,7 @@
 import { isSupportedSourceFile, MAX_ARCHIVE_FILES, MAX_ARCHIVE_UNPACKED_BYTES, MAX_SOURCE_FILE_BYTES, type SourceFile } from "./archive.ts";
 import { parseCommitHash } from "./scan-metadata.ts";
 
-export const MAX_SCAN_JSON_BYTES = 25 * 1024 * 1024;
+export const MAX_SCAN_JSON_BYTES = 256 * 1024 * 1024;
 
 export class ScanInputError extends Error {
   status: number;
@@ -15,7 +15,7 @@ export async function readScanJson(request: Request): Promise<unknown> {
   const mediaType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   if (mediaType !== "application/json") throw new ScanInputError("Ожидается application/json", 415);
   if (Number(request.headers.get("content-length") ?? 0) > MAX_SCAN_JSON_BYTES) {
-    throw new ScanInputError("JSON-запрос больше 25 МБ", 413);
+    throw new ScanInputError("JSON-запрос больше 256 МБ", 413);
   }
   if (!request.body) throw new ScanInputError("Тело JSON-запроса пустое");
   const reader = request.body.getReader();
@@ -29,7 +29,7 @@ export async function readScanJson(request: Request): Promise<unknown> {
       size += value.byteLength;
       if (size > MAX_SCAN_JSON_BYTES) {
         await reader.cancel();
-        throw new ScanInputError("JSON-запрос больше 25 МБ", 413);
+        throw new ScanInputError("JSON-запрос больше 256 МБ", 413);
       }
       text += decoder.decode(value, { stream: true });
     }
@@ -80,9 +80,9 @@ export function parseScanJson(value: unknown) {
     names.add(name);
     if (file.code.includes("\0")) throw new ScanInputError(`Файл содержит бинарные данные: ${name}`);
     const size = encoder.encode(file.code).byteLength;
-    if (size > MAX_SOURCE_FILE_BYTES) throw new ScanInputError(`Файл больше 1 МБ: ${name}`, 413);
+    if (size > MAX_SOURCE_FILE_BYTES) throw new ScanInputError(`Файл больше 100 МБ: ${name}`, 413);
     totalBytes += size;
-    if (totalBytes > MAX_ARCHIVE_UNPACKED_BYTES) throw new ScanInputError("Исходники занимают больше 20 МБ", 413);
+    if (totalBytes > MAX_ARCHIVE_UNPACKED_BYTES) throw new ScanInputError("Исходники занимают больше 200 МБ", 413);
     return { name, code: file.code, size };
   });
   return { projectName: payload.projectName.trim(), release: payload.release.trim(), commitHash: parseCommitHash(payload.commitHash), files };

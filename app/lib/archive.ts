@@ -2,18 +2,18 @@ import { unzipSync } from "fflate";
 import { languageByExtension } from "./sast-languages.ts";
 
 export const acceptedSourceExtensions = [...Object.keys(languageByExtension), "txt"];
-const acceptedSourceNames = ["dockerfile"];
+const acceptedSourceNames = ["dockerfile", ".env"];
 const ignoredDirectories = new Set([
   ".git", "node_modules", "vendor", "dist", "build", ".next", ".vinext", "tmp",
   "test", "tests", "__tests__", "fixtures", "__fixtures__",
 ]);
 const generatedReportPattern = /-sast-report\.json$/i;
 const testFilePattern = /(?:^|\.)(?:test|spec)\.[cm]?[jt]sx?$/i;
-const internalScannerPattern = /(?:^|\/)app\/lib\/(?:sast-engine|sast-languages|sast-rules(?:-expansion|-additional|-advanced|-http|-framework|-composed|-expressions|-coverage|-wave23|-transforms|-transform-expressions)?|demo-code)\.[cm]?[jt]sx?$/i;
+const internalScannerPattern = /(?:^|\/)app\/lib\/(?:sast-engine|sast-languages|sast-rules(?:-expansion|-additional|-advanced|-http|-framework|-composed|-expressions|-coverage|-wave23|-transforms|-transform-expressions|-new-languages)?|demo-code)\.[cm]?[jt]sx?$/i;
 
-export const MAX_SOURCE_FILE_BYTES = 1024 * 1024;
-export const MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
-export const MAX_ARCHIVE_UNPACKED_BYTES = 20 * 1024 * 1024;
+export const MAX_SOURCE_FILE_BYTES = 100 * 1024 * 1024;
+export const MAX_ARCHIVE_BYTES = 210 * 1024 * 1024;
+export const MAX_ARCHIVE_UNPACKED_BYTES = 200 * 1024 * 1024;
 export const MAX_ARCHIVE_FILES = 500;
 export type SourceFile = { name: string; code: string; size: number };
 export type ArchiveContents = { files: SourceFile[]; skippedFiles: number };
@@ -22,7 +22,7 @@ class ArchiveValidationError extends Error {}
 export function isSupportedSourceFile(name: string) {
   const basename = name.split(/[\\/]/).pop()?.toLowerCase() ?? "";
   const extension = basename.split(".").pop() ?? "";
-  return acceptedSourceExtensions.includes(extension) || acceptedSourceNames.includes(basename);
+  return acceptedSourceExtensions.includes(extension) || acceptedSourceNames.includes(basename) || basename.startsWith(".env.");
 }
 function isSafeArchivePath(name: string) {
   const normalized = name.replace(/\\/g, "/");
@@ -44,7 +44,7 @@ function looksBinary(data: Uint8Array) {
 }
 
 export function extractZip(data: Uint8Array): ArchiveContents {
-  if (data.byteLength > MAX_ARCHIVE_BYTES) throw new Error("ZIP-архив больше 25 МБ.");
+  if (data.byteLength > MAX_ARCHIVE_BYTES) throw new Error("ZIP-архив больше 210 МБ.");
   let selectedFiles = 0;
   let unpackedBytes = 0;
   let skippedFiles = 0;
@@ -60,7 +60,7 @@ export function extractZip(data: Uint8Array): ArchiveContents {
       selectedFiles += 1;
       unpackedBytes += entry.originalSize;
       if (selectedFiles > MAX_ARCHIVE_FILES) throw new ArchiveValidationError(`В архиве больше ${MAX_ARCHIVE_FILES} поддерживаемых файлов.`);
-      if (unpackedBytes > MAX_ARCHIVE_UNPACKED_BYTES) throw new ArchiveValidationError("Распакованные исходники занимают больше 20 МБ.");
+      if (unpackedBytes > MAX_ARCHIVE_UNPACKED_BYTES) throw new ArchiveValidationError("Распакованные исходники занимают больше 200 МБ.");
       return true;
     }});
   } catch (error) {

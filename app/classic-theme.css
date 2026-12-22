@@ -96,12 +96,17 @@ input::placeholder, textarea::placeholder { color: #718093; opacity: 1; }
 .selected-file strong { font-size: 12px; }
 .code-toolbar { height: 41px; background: #f3f6f8; border-color: var(--line); }
 .code-toolbar div { color: #53687c; font-size: 11px; }.code-toolbar svg, .code-toolbar button { color: var(--blue); }
-.editor-wrap { min-height: 319px; grid-template-columns: 44px minmax(0,1fr); background: #fff; }
+.editor-wrap { height: 319px; min-height: 0; flex: none; grid-template-columns: 44px minmax(0,1fr); grid-template-rows: minmax(0, 1fr); background: #fff; }
 .line-numbers { padding: 16px 9px 16px 0; color: #8190a0; background: #f6f8fa; border-color: var(--line-soft); font-size: 12px; line-height: 1.65; }
 .line-numbers span { height: 19.8px; }
-.editor-wrap textarea { min-height: 319px; padding: 16px; color: #263e56; caret-color: var(--accent); background: #fff; border-radius: 0; font-size: 12px; line-height: 1.65; }
+.editor-wrap textarea { min-height: 0; overflow: auto; padding: 16px; color: #263e56; caret-color: var(--accent); background: #fff; border-radius: 0; font-size: 12px; line-height: 1.65; }
 .editor-wrap textarea::placeholder { color: #718093; }.editor-wrap textarea:focus-visible { outline-offset: -2px; }
 .practice-launch, .action-bar { background: var(--panel-2); }
+.scan-progress { padding: 12px 18px 16px; border-top: 1px solid var(--line); }
+.scan-progress-label { display: flex; justify-content: space-between; gap: 12px; color: var(--text); font-size: 12px; }
+.scan-progress-track { height: 8px; margin-top: 8px; overflow: hidden; background: #dce8dd; border-radius: 4px; }
+.scan-progress-track > div { height: 100%; background: var(--accent); transition: width .15s ease; }
+@media (prefers-reduced-motion: reduce) { .scan-progress-track > div { transition: none; } }
 .practice-heading { padding: 16px 18px 4px; }.practice-heading h3 { color: var(--text); font-size: 13px; }
 .practice-heading p { color: var(--muted); font-size: 11px; }
 .action-bar { gap: 12px; padding: 14px 18px 18px; }.action-bar label { color: #526477; font-size: 11px; }
@@ -201,7 +206,7 @@ footer { flex-wrap: wrap; color: var(--muted); font-size: 10px; }footer p, .foot
   .dashboard-content { padding: 20px 10px 0; }.page-heading { align-items: flex-start; gap: 16px; }
   .overview-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }.stat-panel { height: auto; min-height: 145px; padding: 12px; }.stat-panel.accent > strong { font-size: 19px; }.stat-panel small { white-space: normal; }
   .panel-header, .results-heading { padding: 13px; }.drop-zone { padding: 12px; }
-  .editor-wrap, .editor-wrap textarea { min-height: 260px; }.action-bar { padding: 14px; }.release-hint { max-width: none; }
+  .editor-wrap { height: 260px; min-height: 0; }.editor-wrap textarea { min-height: 0; }.action-bar { padding: 14px; }.release-hint { max-width: none; }
   .summary-grid { grid-template-columns: 1fr; margin: 12px; }.score-card { grid-column: auto; }.severity-card { min-height: 100px; }.findings-panel { margin: 0 12px 12px; }
   .finding-summary { gap: 8px; padding: 12px 10px; }.finding-details { padding: 3px 12px 16px; }
   .code-snippet { grid-template-columns: 30px minmax(0,1fr); }.code-snippet button { border-color: var(--line); }

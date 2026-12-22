@@ -447,7 +447,7 @@ test("authenticated dashboard renders coverage, password minimum and the release
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.ok(html.includes(version));
-  assert.match(html, /<strong>23<\/strong>/);
+  assert.match(html, /<strong>25<\/strong>/);
   assert.match(html, /minlength="7"/i);
   assert.doesNotMatch(html, /minlength="10"/i);
 });
